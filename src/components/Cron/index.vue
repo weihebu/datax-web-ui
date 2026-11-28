@@ -91,8 +91,21 @@ const cronExpression = computed(() => {
   return parts.join(' ').trim()
 })
 
+function resetFields() {
+  sVal.value = '*'
+  mVal.value = '*'
+  hVal.value = '*'
+  dVal.value = '*'
+  monthVal.value = '*'
+  weekVal.value = '?'
+  yearVal.value = ''
+}
+
 function parseCron(raw?: string) {
-  if (!raw || !raw.trim()) return
+  if (!raw || !raw.trim()) {
+    resetFields()
+    return
+  }
   const arrays = raw.trim().split(/\s+/)
   if (arrays.length < 6) return
   sVal.value = arrays[0] || '*'
@@ -107,7 +120,9 @@ function parseCron(raw?: string) {
 watch(
   () => props.modelValue,
   (val) => {
-    if (val && val.trim() !== cronExpression.value) {
+    if (!val || !val.trim()) {
+      resetFields()
+    } else if (val.trim() !== cronExpression.value) {
       parseCron(val)
     }
   },

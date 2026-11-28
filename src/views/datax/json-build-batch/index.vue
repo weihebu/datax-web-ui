@@ -1,7 +1,7 @@
 <template>
   <div class="app-container">
     <div class="build-container">
-      <el-steps :active="active" finish-status="success">
+      <el-steps :active="active - 1" finish-status="success">
         <el-step title="步骤 1" description="构建 reader" />
         <el-step title="步骤 2" description="构建 writer" />
         <el-step title="步骤 3" description="表映射" />
@@ -160,13 +160,30 @@ async function createJob() {
   const readerTables = mapperRef.value?.getLTables() ?? []
   const writerTables = mapperRef.value?.getRTables() ?? []
 
+  if (!readerData?.datasourceId) {
+    ElMessage.warning('请先在步骤 1 选择 Reader 数据源')
+    return
+  }
+  if (!writeData?.datasourceId) {
+    ElMessage.warning('请先在步骤 2 选择 Writer 数据源')
+    return
+  }
+  if (readerTables.length === 0 || writerTables.length === 0) {
+    ElMessage.warning('请先选择源表和目标表')
+    return
+  }
+  if (readerTables.length !== writerTables.length) {
+    ElMessage.warning(`源表数量（${readerTables.length}）与目标表数量（${writerTables.length}）不一致，请检查表映射`)
+    return
+  }
+
   const payload = {
-    readerDatasourceId: readerData?.datasourceId,
+    readerDatasourceId: readerData.datasourceId,
     readerTables,
-    writerDatasourceId: writeData?.datasourceId,
+    writerDatasourceId: writeData.datasourceId,
     writerTables,
     rdbmsReader: {
-      readerSplitPk: readerData?.splitPk
+      readerSplitPk: readerData.splitPk
     },
     rdbmsWriter: {},
     templateId: selectedTemplateId.value

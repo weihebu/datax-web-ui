@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { login as loginApi, logout as logoutApi } from '@/api/user'
-import { getToken, parseRolesFromJwt, removeToken, setToken } from '@/utils/auth'
+import { login as loginApi } from '@/api/user'
+import { getToken, inspectJwtToken, removeToken, setToken } from '@/utils/auth'
 import { resetRouter } from '@/router'
 import { usePermissionStore } from '@/store/modules/permission'
 import { useTagsViewStore } from '@/store/modules/tagsView'
@@ -12,7 +12,25 @@ export const useUserStore = defineStore('user', () => {
   const avatar = ref<string>('/avatar.jpg')
   const roles = ref<string[]>([])
 
+  function clearClientSession() {
+    token.value = ''
+    name.value = ''
+    roles.value = []
+    removeToken()
+    localStorage.removeItem('roles')
+    localStorage.removeItem('countSucTotal')
+    localStorage.removeItem('countRunningTotal')
+    localStorage.removeItem('countFailTotal')
+    resetRouter()
+    usePermissionStore().resetRoutes()
+    void useTagsViewStore().delAllViews()
+  }
+
   async function login(userInfo: { username: string; password: string; rememberMe?: boolean }) {
+    // Always tear down any prior session routes/tabs before establishing a new login
+    // so role transitions (e.g. ROLE_ADMIN -> ROLE_USER after 401) cannot leak routes.
+    clearClientSession()
+
     const rememberMe = Boolean(userInfo.rememberMe)
     const response = await loginApi({
       username: userInfo.username.trim(),
@@ -25,7 +43,8 @@ export const useUserStore = defineStore('user', () => {
       : []
     token.value = data
     name.value = userInfo.username.trim()
-    roles.value = normalizedRoles
+    // Leave roles empty here so the route guard atomically runs getInfo + generateRoutes
+    roles.value = []
     setToken(data, rememberMe)
     localStorage.setItem('roles', JSON.stringify(normalizedRoles))
   }
@@ -33,18 +52,22 @@ export const useUserStore = defineStore('user', () => {
   async function getInfo(): Promise<{ roles: string[] }> {
     const currentToken = token.value || getToken()
     if (!currentToken) {
-      throw new Error('Missing authentication token')
+      throw new Error('缺少认证凭据，请重新登录')
     }
-    // Prefer roles embedded in the signed JWT payload when present to prevent
-    // trivial client-side localStorage tampering.
-    const jwtRoles = parseRolesFromJwt(currentToken)
-    if (jwtRoles && jwtRoles.length > 0) {
-      roles.value = jwtRoles
-      return { roles: jwtRoles }
+
+    const jwtInfo = inspectJwtToken(currentToken)
+    if (jwtInfo.isJwt) {
+      if (jwtInfo.expired || !jwtInfo.notBeforeValid) {
+        throw new Error('登录状态已过期，请重新登录')
+      }
+      if (jwtInfo.roles && jwtInfo.roles.length > 0) {
+        roles.value = jwtInfo.roles
+        return { roles: jwtInfo.roles }
+      }
     }
 
     // Fallback to validated roles stored at login for backends that omit role claims in JWT.
-    let storedRoles: unknown = null
+    let storedRoles: unknown
     try {
       const raw = localStorage.getItem('roles')
       storedRoles = raw ? JSON.parse(raw) : null
@@ -64,28 +87,9 @@ export const useUserStore = defineStore('user', () => {
     return { roles: validRoles }
   }
 
-  function clearClientSession() {
-    token.value = ''
-    name.value = ''
-    roles.value = []
-    removeToken()
-    localStorage.removeItem('roles')
-    localStorage.removeItem('countSucTotal')
-    localStorage.removeItem('countRunningTotal')
-    localStorage.removeItem('countFailTotal')
-    resetRouter()
-    usePermissionStore().resetRoutes()
-    void useTagsViewStore().delAllViews()
-  }
-
   async function logout() {
-    try {
-      await logoutApi()
-    } catch {
-      // Proceed with local session teardown even if backend logout endpoint is unavailable
-    } finally {
-      clearClientSession()
-    }
+    // datax-web uses stateless JWT and does not expose /api/user/logout
+    clearClientSession()
   }
 
   async function resetToken() {

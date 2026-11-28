@@ -11,7 +11,7 @@ export default [
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {
-    files: ['src/**/*.{ts,tsx,vue}'],
+    files: ['src/**/*.{ts,tsx,vue}', 'tests/**/*.{ts,tsx}'],
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -24,7 +24,6 @@ export default [
       }
     },
     rules: {
-      // Security: strictly forbid v-html to prevent XSS
       'vue/no-v-html': 'error',
       'vue/multi-word-component-names': 'off',
       'vue/max-attributes-per-line': 'off',
@@ -34,6 +33,15 @@ export default [
       'vue/require-default-prop': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }]
+    }
+  },
+  {
+    files: ['vite.config.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.es2022
+      }
     }
   }
 ]

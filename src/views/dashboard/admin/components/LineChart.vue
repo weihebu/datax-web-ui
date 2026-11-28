@@ -4,7 +4,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import * as echarts from 'echarts'
+import echarts, { type ECharts } from '@/utils/echarts'
 import { useChartResize } from '@/composables/useChartResize'
 
 defineOptions({ name: 'LineChart' })
@@ -30,7 +30,7 @@ const props = withDefaults(
 )
 
 const chartElRef = ref<HTMLDivElement | null>(null)
-const chartInstance = shallowRef<echarts.ECharts | null>(null)
+const chartInstance = shallowRef<ECharts | null>(null)
 
 useChartResize(chartInstance)
 

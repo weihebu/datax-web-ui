@@ -3,31 +3,44 @@ import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 /**
- * Lightweight zero-dependency SVG sprite plugin for Vite.
- * Compiles all `.svg` files under `src/icons/svg` into inline `<symbol id="icon-<name>">`
+ * Lightweight zero-dependency SVG sprite plugin for Vite with build-time sanitization.
+ * Compiles `.svg` files under `src/icons/svg` into `<symbol id="icon-<name>">`
  * definitions injected once into `document.body` via `virtual:svg-icons-register`.
  */
 function svgIconsPlugin(iconDir: string): Plugin {
   const virtualModuleId = 'virtual:svg-icons-register'
   const resolvedVirtualModuleId = '\0' + virtualModuleId
 
+  function sanitizeSvgInner(rawInner: string): string {
+    return rawInner
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<title[\s\S]*?<\/title>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s(?:xlink:)?href\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)/gi, '')
+      .trim()
+  }
+
   function buildSymbols(): string {
     if (!fs.existsSync(iconDir)) return ''
     const files = fs.readdirSync(iconDir).filter((file) => file.endsWith('.svg')).sort()
     const symbols: string[] = []
     for (const file of files) {
-      const name = path.basename(file, '.svg')
+      const safeName = path.basename(file, '.svg').replace(/[^a-zA-Z0-9_-]/g, '')
+      if (!safeName) continue
       const raw = fs.readFileSync(path.join(iconDir, file), 'utf-8')
       const viewBoxMatch = raw.match(/viewBox=["']([^"']+)["']/i)
-      const viewBox = viewBoxMatch ? viewBoxMatch[1] : '0 0 128 128'
+      const rawViewBox = viewBoxMatch ? viewBoxMatch[1].trim() : '0 0 128 128'
+      const viewBox = /^[0-9.\s,-]+$/.test(rawViewBox) ? rawViewBox : '0 0 128 128'
       const innerMatch = raw.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i)
-      const inner = (innerMatch ? innerMatch[1] : '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<title[\s\S]*?<\/title>/gi, '')
-        .trim()
-      symbols.push(`<symbol id="icon-${name}" viewBox="${viewBox}">${inner}</symbol>`)
+      const inner = sanitizeSvgInner(innerMatch ? innerMatch[1] : '')
+      symbols.push(`<symbol id="icon-${safeName}" viewBox="${viewBox}">${inner}</symbol>`)
     }
     return symbols.join('')
   }
@@ -71,6 +84,7 @@ if (typeof document !== 'undefined') {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiPrefix = env.VITE_API_PREFIX || '/dev-api/api'
+  const escapedApiPrefix = apiPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const apiTarget = env.VITE_API_TARGET || 'http://localhost:8080/api'
   const devPort = Number(env.VITE_PORT || 8082)
 
@@ -78,6 +92,14 @@ export default defineConfig(({ mode }) => {
     base: '/',
     plugins: [
       vue(),
+      AutoImport({
+        dts: false,
+        resolvers: [ElementPlusResolver({ importStyle: 'css' })]
+      }),
+      Components({
+        dts: false,
+        resolvers: [ElementPlusResolver({ importStyle: 'css' })]
+      }),
       svgIconsPlugin(fileURLToPath(new URL('./src/icons/svg', import.meta.url)))
     ],
     resolve: {
@@ -100,7 +122,7 @@ export default defineConfig(({ mode }) => {
         [apiPrefix]: {
           target: apiTarget,
           changeOrigin: true,
-          rewrite: (reqPath) => reqPath.replace(new RegExp(`^${apiPrefix}`), '')
+          rewrite: (reqPath) => reqPath.replace(new RegExp(`^${escapedApiPrefix}`), '')
         }
       }
     },
@@ -112,10 +134,12 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return
-            if (id.includes('echarts')) return 'chunk-echarts'
-            if (id.includes('@codemirror') || id.includes('codemirror')) return 'chunk-codemirror'
-            if (id.includes('element-plus') || id.includes('@element-plus')) return 'chunk-element-plus'
-            if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router')) return 'chunk-vue'
+            if (id.includes('/echarts/') || id.includes('/zrender/')) return 'chunk-echarts'
+            if (id.includes('/@codemirror/') || id.includes('/codemirror/') || id.includes('/@lezer/')) {
+              return 'chunk-codemirror'
+            }
+            if (id.includes('/element-plus/') || id.includes('/@element-plus/')) return 'chunk-element-plus'
+            if (/[\\/]node_modules[\\/](vue|@vue|pinia|vue-router)[\\/]/.test(id)) return 'chunk-vue'
           }
         }
       }

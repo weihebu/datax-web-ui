@@ -1,14 +1,28 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-input v-model="listQuery.jobDesc" clearable placeholder="任务名称" style="width: 200px" class="filter-item" />
+      <el-input
+        v-model="listQuery.jobDesc"
+        clearable
+        placeholder="任务名称"
+        style="width: 200px"
+        class="filter-item"
+        @keyup.enter="handleFilter"
+      />
       <el-select v-model="projectIds" multiple collapse-tags placeholder="所属项目" style="width: 220px" class="filter-item">
         <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id ?? 0" />
       </el-select>
-      <el-select v-model="listQuery.glueType" clearable placeholder="任务类型" style="width: 180px" class="filter-item">
+      <el-select
+        v-model="listQuery.glueType"
+        clearable
+        :value-on-clear="''"
+        placeholder="任务类型"
+        style="width: 180px"
+        class="filter-item"
+      >
         <el-option v-for="item in glueTypes" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
@@ -59,7 +73,11 @@
             <el-table :data="registerNode" size="small">
               <el-table-column width="150" prop="title" label="执行器名称" />
               <el-table-column width="150" prop="appName" label="appName" />
-              <el-table-column width="170" prop="registryList" label="机器地址" />
+              <el-table-column width="170" label="机器地址">
+                <template #default="{ row: nodeRow }">
+                  {{ Array.isArray(nodeRow.registryList) ? nodeRow.registryList.join(', ') : nodeRow.registryList || '-' }}
+                </template>
+              </el-table-column>
             </el-table>
             <template #reference>
               <el-button size="small">查看</el-button>
@@ -319,7 +337,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog title="Cron 表达式配置" v-model="showCronBox" width="60%" append-to-body>
+    <el-dialog title="Cron 表达式配置" v-model="showCronBox" width="60%" append-to-body destroy-on-close>
       <Cron v-model="temp.jobCron" />
       <template #footer>
         <span class="dialog-footer">
@@ -547,6 +565,14 @@ function handleClose(done: () => void) {
     .catch(() => {})
 }
 
+let triggerTimeReqId = 0
+let registerNodeReqId = 0
+
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
+}
+
 async function fetchData() {
   listLoading.value = true
   try {
@@ -585,10 +611,11 @@ function buildSubmitPayload(): Record<string, unknown> {
     childJobId: selectedChildJobs.value.map((item) => item.id).join(','),
     jobJson: jobJson.value,
     glueSource: glueSource.value,
-    executorHandler: temp.glueType === 'BEAN' ? 'executorJobHandler' : ''
-  }
-  if (partitionField.value) {
-    payload.partitionInfo = `${partitionField.value},${timeOffset.value},${timeFormatType.value}`
+    executorHandler: temp.glueType === 'BEAN' ? 'executorJobHandler' : '',
+    partitionInfo:
+      temp.glueType === 'BEAN' && temp.incrementType === 3 && partitionField.value
+        ? `${partitionField.value},${timeOffset.value},${timeFormatType.value}`
+        : ''
   }
   return payload
 }
@@ -688,27 +715,48 @@ function handlerViewLog(row: JobInfo) {
 
 async function changeSwitch(row: JobInfo) {
   if (row.id === undefined) return
-  if (row.triggerStatus === 1) {
-    await jobApi.startJob(row.id)
-    ElNotification({ title: '成功', message: '启动成功', type: 'success', duration: 2000 })
-  } else {
-    await jobApi.stopJob(row.id)
-    ElNotification({ title: '成功', message: '停止成功', type: 'success', duration: 2000 })
+  const targetStatus = row.triggerStatus
+  try {
+    if (targetStatus === 1) {
+      await jobApi.startJob(row.id)
+      ElNotification({ title: '成功', message: '启动成功', type: 'success', duration: 2000 })
+    } else {
+      await jobApi.stopJob(row.id)
+      ElNotification({ title: '成功', message: '停止成功', type: 'success', duration: 2000 })
+    }
+  } catch {
+    row.triggerStatus = targetStatus === 1 ? 0 : 1
   }
 }
 
 async function fetchNextTriggerTime(row: JobInfo) {
+  const reqId = ++triggerTimeReqId
   triggerNextTimes.value = []
-  const response = await jobApi.nextTriggerTime(row.jobCron)
-  triggerNextTimes.value = response?.content ?? []
+  try {
+    const response = await jobApi.nextTriggerTime(row.jobCron)
+    if (reqId === triggerTimeReqId) {
+      triggerNextTimes.value = response?.content ?? []
+    }
+  } catch {
+    if (reqId === triggerTimeReqId) {
+      triggerNextTimes.value = []
+    }
+  }
 }
 
 async function loadById(row: JobInfo) {
+  const reqId = ++registerNodeReqId
   registerNode.value = []
   if (!row.jobGroup) return
-  const response = await executorApi.loadById(row.jobGroup)
-  if (response?.content) {
-    registerNode.value = [response.content]
+  try {
+    const response = await executorApi.loadById(row.jobGroup)
+    if (reqId === registerNodeReqId && response?.content) {
+      registerNode.value = [response.content]
+    }
+  } catch {
+    if (reqId === registerNodeReqId) {
+      registerNode.value = []
+    }
   }
 }
 

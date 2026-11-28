@@ -1,11 +1,18 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-input v-model="listQuery.jobDesc" clearable placeholder="任务描述" style="width: 200px" class="filter-item" />
+      <el-input
+        v-model="listQuery.jobDesc"
+        clearable
+        placeholder="任务描述"
+        style="width: 200px"
+        class="filter-item"
+        @keyup.enter="handleFilter"
+      />
       <el-select v-model="projectIds" multiple collapse-tags placeholder="所属项目" style="width: 220px" class="filter-item">
         <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id ?? 0" />
       </el-select>
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
@@ -45,7 +52,11 @@
             <el-table :data="registerNode" size="small">
               <el-table-column width="150" prop="title" label="执行器名称" />
               <el-table-column width="150" prop="appName" label="appName" />
-              <el-table-column width="170" prop="registryList" label="机器地址" />
+              <el-table-column width="170" label="机器地址">
+                <template #default="{ row: nodeRow }">
+                  {{ Array.isArray(nodeRow.registryList) ? nodeRow.registryList.join(', ') : nodeRow.registryList || '-' }}
+                </template>
+              </el-table-column>
             </el-table>
             <template #reference>
               <el-button size="small">查看</el-button>
@@ -210,7 +221,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog title="Cron 表达式配置" v-model="showCronBox" width="60%" append-to-body>
+    <el-dialog title="Cron 表达式配置" v-model="showCronBox" width="60%" append-to-body destroy-on-close>
       <Cron v-model="temp.jobCron" />
       <template #footer>
         <span class="dialog-footer">
@@ -346,6 +357,14 @@ function handleClose(done: () => void) {
     .catch(() => {})
 }
 
+let triggerTimeReqId = 0
+let registerNodeReqId = 0
+
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
+}
+
 async function fetchData() {
   listLoading.value = true
   try {
@@ -437,17 +456,33 @@ async function handlerDelete(row: JobTemplate) {
 }
 
 async function fetchNextTriggerTime(row: JobTemplate) {
+  const reqId = ++triggerTimeReqId
   triggerNextTimes.value = []
-  const response = await jobTempApi.nextTriggerTime(row.jobCron)
-  triggerNextTimes.value = response?.content ?? []
+  try {
+    const response = await jobTempApi.nextTriggerTime(row.jobCron)
+    if (reqId === triggerTimeReqId) {
+      triggerNextTimes.value = response?.content ?? []
+    }
+  } catch {
+    if (reqId === triggerTimeReqId) {
+      triggerNextTimes.value = []
+    }
+  }
 }
 
 async function loadById(row: JobTemplate) {
+  const reqId = ++registerNodeReqId
   registerNode.value = []
   if (!row.jobGroup) return
-  const response = await executorApi.loadById(row.jobGroup)
-  if (response?.content) {
-    registerNode.value = [response.content]
+  try {
+    const response = await executorApi.loadById(row.jobGroup)
+    if (reqId === registerNodeReqId && response?.content) {
+      registerNode.value = [response.content]
+    }
+  } catch {
+    if (reqId === registerNodeReqId) {
+      registerNode.value = []
+    }
   }
 }
 

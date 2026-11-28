@@ -1,5 +1,5 @@
 <template>
-  <div ref="containerRef" id="tags-view-container" class="tags-view-container">
+  <div id="tags-view-container" class="tags-view-container">
     <ScrollPane ref="scrollPaneRef" class="tags-view-wrapper">
       <router-link
         v-for="tag in visitedViews"
@@ -52,7 +52,6 @@ const router = useRouter()
 const tagsViewStore = useTagsViewStore()
 const permissionStore = usePermissionStore()
 
-const containerRef = ref<HTMLElement | null>(null)
 const scrollPaneRef = ref<InstanceType<typeof ScrollPane> | null>(null)
 const tagElements = new Map<string, HTMLElement>()
 
@@ -108,9 +107,8 @@ function initTags() {
 }
 
 function addTags() {
-  if (route.name) {
-    tagsViewStore.addView(route)
-  }
+  if (!route.name || route.path.startsWith('/redirect') || route.meta?.hidden) return
+  tagsViewStore.addView(route)
 }
 
 function moveToCurrentTag() {
@@ -168,13 +166,8 @@ function toLastView(remainingViews: TagView[], view: TagView | null) {
 
 function openMenu(tag: TagView, e: MouseEvent) {
   const menuMinWidth = 105
-  const container = containerRef.value
-  const offsetLeft = container ? container.getBoundingClientRect().left : 0
-  const offsetWidth = container ? container.offsetWidth : window.innerWidth
-  const maxLeft = offsetWidth - menuMinWidth
-  const calculatedLeft = e.clientX - offsetLeft + 15
-
-  left.value = calculatedLeft > maxLeft ? maxLeft : calculatedLeft
+  const maxLeft = window.innerWidth - menuMinWidth - 8
+  left.value = Math.min(e.clientX + 15, Math.max(8, maxLeft))
   top.value = e.clientY
   visible.value = true
   selectedTag.value = tag

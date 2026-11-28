@@ -7,9 +7,9 @@
         placeholder="执行器"
         style="width: 200px"
         class="filter-item"
-        @keyup.enter="fetchData"
+        @keyup.enter="handleFilter"
       />
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
     </div>
@@ -31,20 +31,30 @@
         </div>
       </div>
     </div>
+
+    <Pagination
+      v-show="total > 0"
+      :total="total"
+      v-model:page="listQuery.current"
+      v-model:limit="listQuery.size"
+      @pagination="fetchData"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import * as echarts from 'echarts'
 import { Search } from '@element-plus/icons-vue'
+import echarts, { type DataxChartOption, type ECharts } from '@/utils/echarts'
 import { getList } from '@/api/datax-registry'
+import Pagination from '@/components/Pagination/index.vue'
 import type { RegistryRecord } from '@/types/datax'
 
 defineOptions({ name: 'Registry' })
 
 const list = ref<RegistryRecord[]>([])
 const listLoading = ref(true)
+const total = ref(0)
 const listQuery = reactive({
   current: 1,
   size: 10,
@@ -52,7 +62,8 @@ const listQuery = reactive({
 })
 
 const chartDomMap = new Map<string, HTMLElement>()
-const chartInstances: echarts.ECharts[] = []
+const chartInstances: ECharts[] = []
+let sidebarElm: Element | null = null
 
 function setChartEl(key: string, el: HTMLElement | null) {
   if (el) {
@@ -68,7 +79,7 @@ function disposeAllCharts() {
   }
 }
 
-function buildGaugeOption(titleText: string, value: number): echarts.EChartsOption {
+function buildGaugeOption(titleText: string, value: number): DataxChartOption {
   return {
     title: {
       text: titleText,
@@ -119,6 +130,12 @@ function handleResize() {
   }
 }
 
+function handleSidebarTransition(e: Event) {
+  if ((e as TransitionEvent).propertyName === 'width') {
+    handleResize()
+  }
+}
+
 async function fetchData() {
   listLoading.value = true
   disposeAllCharts()
@@ -129,6 +146,7 @@ async function fetchData() {
       size: listQuery.size,
       registryKey: listQuery.registryKey || undefined
     })
+    total.value = response?.total ?? 0
     list.value = response?.records ?? []
     await nextTick()
     renderCharts()
@@ -137,13 +155,22 @@ async function fetchData() {
   }
 }
 
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
+}
+
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  sidebarElm = document.getElementsByClassName('sidebar-container')[0] || null
+  sidebarElm?.addEventListener('transitionend', handleSidebarTransition)
   void fetchData()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  sidebarElm?.removeEventListener('transitionend', handleSidebarTransition)
+  sidebarElm = null
   disposeAllCharts()
 })
 </script>

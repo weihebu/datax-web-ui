@@ -41,6 +41,7 @@ export const useTagsViewStore = defineStore('tagsView', () => {
   }
 
   function addView(view: RouteLocationNormalizedLoaded | TagView) {
+    if (view.path.startsWith('/redirect') || view.meta?.hidden) return
     addVisitedView(view)
     addCachedView(view)
   }

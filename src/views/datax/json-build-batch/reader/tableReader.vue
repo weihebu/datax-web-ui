@@ -92,10 +92,17 @@ async function getTables() {
 
 function schemaChange(val: string) {
   readerForm.tableSchema = val
+  readerForm.tables = []
+  rTbList.value = []
+  checkAll.value = false
+  isIndeterminate.value = false
   void getTables()
 }
 
 function rDsChange(id: number) {
+  readerForm.tableSchema = ''
+  schemaList.value = []
+  rTbList.value = []
   readerForm.tables = []
   checkAll.value = false
   isIndeterminate.value = false

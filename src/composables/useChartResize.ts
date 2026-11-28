@@ -1,5 +1,5 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, type Ref } from 'vue'
-import type { ECharts } from 'echarts'
+import type { ECharts } from '@/utils/echarts'
 import { debounce } from '@/utils'
 
 export function useChartResize(chartRef: Ref<ECharts | null>) {

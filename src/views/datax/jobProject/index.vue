@@ -7,9 +7,9 @@
         placeholder="项目名称"
         style="width: 200px"
         class="filter-item"
-        @keyup.enter="fetchData"
+        @keyup.enter="handleFilter"
       />
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref } from 'vue'
-import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessageBox, ElNotification, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Search } from '@element-plus/icons-vue'
 import * as jobProjectApi from '@/api/datax-job-project'
 import Pagination from '@/components/Pagination/index.vue'
@@ -119,6 +119,11 @@ function createEmptyTemp(): JobProject {
 }
 
 const temp = reactive<JobProject>(createEmptyTemp())
+
+function handleFilter() {
+  listQuery.pageNo = 1
+  void fetchData()
+}
 
 async function fetchData() {
   listLoading.value = true
@@ -179,14 +184,23 @@ async function updateData() {
 
 async function handleDelete(row: JobProject) {
   if (row.id === undefined) return
-  await jobProjectApi.deleted({ idList: row.id })
-  await fetchData()
-  ElNotification({
-    title: '成功',
-    message: '删除成功',
-    type: 'success',
-    duration: 2000
-  })
+  try {
+    await ElMessageBox.confirm(`确认删除项目 "${row.name}" 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await jobProjectApi.deleted({ idList: row.id })
+    await fetchData()
+    ElNotification({
+      title: '成功',
+      message: '删除成功',
+      type: 'success',
+      duration: 2000
+    })
+  } catch {
+    // User cancelled
+  }
 }
 
 onMounted(() => {

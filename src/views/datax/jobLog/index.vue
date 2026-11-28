@@ -8,7 +8,7 @@
       <el-select v-model="listQuery.logStatus" placeholder="类型" style="width: 160px" class="filter-item">
         <el-option v-for="item in logStatusList" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Delete" @click="handlerDelete">
@@ -132,9 +132,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElNotification, type FormInstance } from 'element-plus'
+import { ElMessageBox, ElNotification, type FormInstance } from 'element-plus'
 import { Delete, Search } from '@element-plus/icons-vue'
 import * as logApi from '@/api/datax-job-log'
 import * as jobApi from '@/api/datax-job-info'
@@ -208,15 +208,22 @@ function getStatusLabel(code: number): string {
   return statusList.find((t) => t.value === code)?.label ?? '-'
 }
 
+function parseTriggerTimestamp(raw: string | number): number {
+  if (typeof raw === 'number') return raw
+  if (!raw) return 0
+  const iso = raw.includes('T') ? raw : raw.replace(' ', 'T')
+  const parsed = Date.parse(iso)
+  if (!Number.isNaN(parsed)) return parsed
+  const fallback = new Date(raw.replace(/-/g, '/')).getTime()
+  return Number.isNaN(fallback) ? 0 : fallback
+}
+
 async function fetchData() {
   listLoading.value = true
   try {
-    const param: Record<string, unknown> = { ...listQuery }
-    const urlJobId = Number(route.query.jobId || 0)
-    if (urlJobId > 0 && !param.jobId) {
-      param.jobId = urlJobId
-    } else if (!urlJobId && !param.jobId) {
-      param.jobId = 0
+    const param: Record<string, unknown> = {
+      ...listQuery,
+      jobId: Number(listQuery.jobId) || 0
     }
     const response = await logApi.getList(param)
     total.value = response?.content?.recordsTotal ?? 0
@@ -224,6 +231,11 @@ async function fetchData() {
   } finally {
     listLoading.value = false
   }
+}
+
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
 }
 
 async function getExecutor() {
@@ -251,10 +263,12 @@ async function deleteLog() {
 }
 
 function handleViewJobLog(row: JobLogItem) {
-  dialogVisible.value = true
+  logContent.value = ''
+  jobLogQuery.fromLineNum = 1
   jobLogQuery.executorAddress = row.executorAddress || ''
   jobLogQuery.id = row.id
-  jobLogQuery.triggerTime = Date.parse(row.triggerTime)
+  jobLogQuery.triggerTime = parseTriggerTimestamp(row.triggerTime)
+  dialogVisible.value = true
   void loadLog()
 }
 
@@ -277,19 +291,38 @@ async function loadLog() {
 }
 
 async function killRunningJob(row: JobLogItem) {
-  await logApi.killJob(row)
-  await fetchData()
-  dialogFormVisible.value = false
-  ElNotification({
-    title: '成功',
-    message: '任务终止成功',
-    type: 'success',
-    duration: 2000
-  })
+  try {
+    await ElMessageBox.confirm('确定终止该正在执行的任务吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await logApi.killJob(row)
+    await fetchData()
+    dialogFormVisible.value = false
+    ElNotification({
+      title: '成功',
+      message: '任务终止成功',
+      type: 'success',
+      duration: 2000
+    })
+  } catch {
+    // User cancelled
+  }
 }
 
+watch(
+  () => route.query.jobId,
+  (qId) => {
+    if (route.path !== '/datax/log/jobLog') return
+    listQuery.jobId = qId ? String(qId) : ''
+    listQuery.current = 1
+    void fetchData()
+  },
+  { immediate: true }
+)
+
 onMounted(() => {
-  void fetchData()
   void getExecutor()
 })
 </script>

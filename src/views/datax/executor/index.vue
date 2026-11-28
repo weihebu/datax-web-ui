@@ -8,7 +8,7 @@
 
     <el-table
       v-loading="listLoading"
-      :data="list"
+      :data="pagedList"
       element-loading-text="Loading"
       border
       fit
@@ -42,7 +42,6 @@
       :total="total"
       v-model:page="listQuery.current"
       v-model:limit="listQuery.size"
-      @pagination="fetchData"
     />
 
     <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="560px">
@@ -91,8 +90,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
-import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { ElMessageBox, ElNotification, type FormInstance, type FormRules } from 'element-plus'
 import { Edit } from '@element-plus/icons-vue'
 import * as executorApi from '@/api/datax-executor'
 import Pagination from '@/components/Pagination/index.vue'
@@ -108,6 +107,11 @@ const total = ref(0)
 const listQuery = reactive({
   current: 1,
   size: 10
+})
+
+const pagedList = computed(() => {
+  const start = (listQuery.current - 1) * listQuery.size
+  return list.value.slice(start, start + listQuery.size)
 })
 
 const dialogFormVisible = ref(false)
@@ -201,14 +205,23 @@ async function updateData() {
 
 async function handleDelete(row: ExecutorGroup) {
   if (row.id === undefined) return
-  await executorApi.deleted(row.id)
-  await fetchData()
-  ElNotification({
-    title: '成功',
-    message: '删除成功',
-    type: 'success',
-    duration: 2000
-  })
+  try {
+    await ElMessageBox.confirm(`确定删除执行器 "${row.title}" 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await executorApi.deleted(row.id)
+    await fetchData()
+    ElNotification({
+      title: '成功',
+      message: '删除成功',
+      type: 'success',
+      duration: 2000
+    })
+  } catch {
+    // User cancelled
+  }
 }
 
 onMounted(() => {

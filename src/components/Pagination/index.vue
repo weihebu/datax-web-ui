@@ -8,8 +8,7 @@
       :page-sizes="pageSizes"
       :total="total"
       v-bind="$attrs"
-      @size-change="handleSizeChange"
-      @current-change="handleCurrentChange"
+      @change="handlePageOrSizeChange"
     />
   </div>
 </template>
@@ -44,18 +43,8 @@ const emit = defineEmits<{
   (e: 'pagination', payload: { page: number; limit: number }): void
 }>()
 
-function handleSizeChange(val: number) {
-  if (currentPage.value * val > props.total) {
-    currentPage.value = 1
-  }
-  emit('pagination', { page: currentPage.value, limit: val })
-  if (props.autoScroll) {
-    scrollTo(0, 800)
-  }
-}
-
-function handleCurrentChange(val: number) {
-  emit('pagination', { page: val, limit: pageSize.value })
+function handlePageOrSizeChange(page: number, limit: number) {
+  emit('pagination', { page, limit })
   if (props.autoScroll) {
     scrollTo(0, 800)
   }

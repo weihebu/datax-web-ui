@@ -9,7 +9,7 @@
 
       <el-form-item label="表" prop="tableName">
         <el-select
-          v-model="fromTableName"
+          v-model="writerForm.tableName"
           :disabled="writerForm.ifCreateTable"
           filterable
           style="width: 300px"
@@ -77,7 +77,6 @@ const emit = defineEmits<{
 const ctx = inject(jsonBuildContextKey)
 
 const wDsList = ref<JdbcDatasource[]>([])
-const fromTableName = ref('')
 const fromColumnList = ref<string[]>([])
 const wTbList = ref<string[]>([])
 const checkAll = ref(false)
@@ -127,20 +126,32 @@ async function getTables() {
   wTbList.value = (await dsQueryApi.getTables({ datasourceId: writerForm.datasourceId })) ?? []
 }
 
-function wDsChange(id: number) {
+function resetDatasourceDependentState() {
   writerForm.tableName = ''
-  fromTableName.value = ''
+  wTbList.value = []
+  fromColumnList.value = []
+  writerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
+}
+
+function wDsChange(id: number) {
+  resetDatasourceDependentState()
   writerForm.datasourceId = id
   const found = wDsList.value.find((item) => item.id === id)
   if (ctx) ctx.writerDatasourceId.value = id
   emit('selectDataSource', found?.datasource ?? '')
-  void getTables()
+  if (found?.datasource === 'hive') {
+    void getTables()
+  }
 }
 
 async function wTbChange(tableName: string) {
   writerForm.tableName = tableName
   fromColumnList.value = []
   writerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   if (!writerForm.datasourceId) return
   const cols = await dsQueryApi.getColumns({
     datasourceId: writerForm.datasourceId,
@@ -168,6 +179,7 @@ if (ctx) {
     if (id && id !== writerForm.datasourceId) {
       const found = wDsList.value.find((item) => item.id === id)
       if (found?.datasource === 'hive') {
+        resetDatasourceDependentState()
         writerForm.datasourceId = id
         void getTables()
       }
@@ -183,7 +195,7 @@ function getData(): WriterFormData {
 }
 
 function getTableName(): string {
-  return fromTableName.value
+  return writerForm.tableName
 }
 
 onMounted(() => {

@@ -34,7 +34,7 @@
     <div class="cron-row">
       <el-radio v-model="type" value="4" size="small" border>指定</el-radio>
       <el-checkbox-group v-model="appoint" class="cron-checkbox-grid" @change="type = '4'">
-        <el-checkbox v-for="n in values" :key="n" :value="n">{{ n }}</el-checkbox>
+        <el-checkbox v-for="n in values" :key="n" :value="n">{{ n.padStart(2, '0') }}</el-checkbox>
       </el-checkbox-group>
     </div>
   </div>
@@ -58,7 +58,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
 }>()
 
-const values = Array.from({ length: 31 }, (_, idx) => String(idx + 1).padStart(2, '0'))
+const values = Array.from({ length: 31 }, (_, idx) => String(idx + 1))
 const type = ref('5')
 const cycle = reactive({ start: 1, end: 2 })
 const loop = reactive({ start: 1, end: 1 })
@@ -113,7 +113,7 @@ function parseValue(val?: string) {
     type.value = '4'
     appoint.value = val
       .split(',')
-      .map((item) => item.trim().padStart(2, '0'))
+      .map((item) => String(Number(item.trim())))
       .filter((item) => values.includes(item))
   }
 }

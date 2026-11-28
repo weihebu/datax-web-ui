@@ -6,7 +6,7 @@
     v-bind="$attrs"
   />
   <svg v-else :class="svgClass" aria-hidden="true" v-bind="$attrs">
-    <use :xlink:href="iconName" />
+    <use :href="iconName" :xlink:href="iconName" />
   </svg>
 </template>
 
@@ -29,10 +29,16 @@ const props = withDefaults(
 const isExternalIcon = computed(() => isExternal(props.iconClass))
 const iconName = computed(() => `#icon-${props.iconClass}`)
 const svgClass = computed(() => (props.className ? `svg-icon ${props.className}` : 'svg-icon'))
-const styleExternalIcon = computed(() => ({
-  mask: `url(${props.iconClass}) no-repeat 50% 50%`,
-  '-webkit-mask': `url(${props.iconClass}) no-repeat 50% 50%`
-}))
+const styleExternalIcon = computed(() => {
+  const safeUrl = encodeURI(props.iconClass).replace(
+    /[()'"]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16)}`
+  )
+  return {
+    mask: `url("${safeUrl}") no-repeat 50% 50%`,
+    '-webkit-mask': `url("${safeUrl}") no-repeat 50% 50%`
+  }
+})
 </script>
 
 <style scoped>

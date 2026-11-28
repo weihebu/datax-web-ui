@@ -1,7 +1,7 @@
 <template>
   <div class="app-container">
     <div class="build-container">
-      <el-steps :active="active" finish-status="success">
+      <el-steps :active="active - 1" finish-status="success">
         <el-step title="步骤 1" description="构建 reader" />
         <el-step title="步骤 2" description="构建 writer" />
         <el-step title="步骤 3" description="字段映射" />
@@ -88,6 +88,7 @@ import * as jobApi from '@/api/datax-job-info'
 import Pagination from '@/components/Pagination/index.vue'
 import JsonEditor from '@/components/JsonEditor/index.vue'
 import { copyToClipboard } from '@/utils/clipboard'
+import { isJSON } from '@/utils/validate'
 import type { JobTemplate, SelectOption } from '@/types/datax'
 import Reader from './reader.vue'
 import Writer from './writer.vue'
@@ -188,6 +189,14 @@ async function next() {
   if (active.value === 4) {
     if (!configJson.value) {
       ElMessage.warning('请先点击“1. 构建”生成 JSON 配置')
+      return
+    }
+    if (!isJSON(configJson.value)) {
+      ElMessage.warning('JSON 格式错误，请检查配置内容')
+      return
+    }
+    if (!temp.jobGroup) {
+      ElMessage.warning('请先选择任务模板')
       return
     }
     temp.jobJson = configJson.value

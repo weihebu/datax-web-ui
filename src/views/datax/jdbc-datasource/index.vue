@@ -7,9 +7,9 @@
         placeholder="数据源名称"
         style="width: 200px"
         class="filter-item"
-        @keyup.enter="fetchData"
+        @keyup.enter="handleFilter"
       />
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
@@ -62,7 +62,7 @@
       @pagination="fetchData"
     />
 
-    <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="760px">
+    <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="760px" @closed="onDialogClosed">
       <el-form ref="dataFormRef" :rules="rules" :model="temp" label-position="left" label-width="110px">
         <el-form-item label="数据源" prop="datasource">
           <el-select
@@ -87,10 +87,11 @@
           <el-input
             v-model="temp.jdbcPassword"
             type="password"
-            show-password
+            :show-password="dialogStatus === 'create' || passwordEdited"
             autocomplete="new-password"
             placeholder="密码"
             style="width: 60%"
+            @input="passwordEdited = true"
           />
         </el-form-item>
         <el-form-item v-if="jdbc" label="jdbc url" prop="jdbcUrl">
@@ -145,7 +146,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref } from 'vue'
-import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessageBox, ElNotification, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Search } from '@element-plus/icons-vue'
 import * as datasourceApi from '@/api/datax-jdbcDatasource'
 import Pagination from '@/components/Pagination/index.vue'
@@ -167,6 +168,7 @@ const listQuery = reactive({
 
 const dialogFormVisible = ref(false)
 const dialogStatus = ref<'create' | 'update'>('create')
+const passwordEdited = ref(false)
 const textMap: Record<'create' | 'update', string> = {
   update: '编辑数据源',
   create: '创建数据源'
@@ -272,8 +274,19 @@ async function fetchData() {
   }
 }
 
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
+}
+
+function onDialogClosed() {
+  passwordEdited.value = false
+  Object.assign(temp, createEmptyTemp())
+}
+
 function handleCreate() {
   Object.assign(temp, createEmptyTemp())
+  passwordEdited.value = false
   getShowStrategy('')
   dialogStatus.value = 'create'
   dialogFormVisible.value = true
@@ -319,6 +332,7 @@ async function testDataSource() {
 function handleUpdate(row: JdbcDatasource) {
   getShowStrategy(row.datasource, false)
   Object.assign(temp, createEmptyTemp(), row)
+  passwordEdited.value = false
   dialogStatus.value = 'update'
   dialogFormVisible.value = true
   nextTick(() => dataFormRef.value?.clearValidate())
@@ -340,14 +354,23 @@ async function updateData() {
 
 async function handleDelete(row: JdbcDatasource) {
   if (row.id === undefined) return
-  await datasourceApi.deleted({ idList: row.id })
-  await fetchData()
-  ElNotification({
-    title: '成功',
-    message: '删除成功',
-    type: 'success',
-    duration: 2000
-  })
+  try {
+    await ElMessageBox.confirm(`确定删除数据源 "${row.datasourceName}" 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await datasourceApi.deleted({ idList: row.id })
+    await fetchData()
+    ElNotification({
+      title: '成功',
+      message: '删除成功',
+      type: 'success',
+      duration: 2000
+    })
+  } catch {
+    // User cancelled
+  }
 }
 
 onMounted(() => {

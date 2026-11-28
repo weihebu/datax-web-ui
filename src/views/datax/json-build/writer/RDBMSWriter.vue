@@ -15,7 +15,7 @@
 
       <el-form-item label="数据库表名：" prop="tableName">
         <el-select
-          v-model="fromTableName"
+          v-model="writerForm.tableName"
           allow-create
           default-first-option
           filterable
@@ -72,7 +72,6 @@ const ctx = inject(jsonBuildContextKey)
 
 const wDsList = ref<JdbcDatasource[]>([])
 const schemaList = ref<string[]>([])
-const fromTableName = ref('')
 const fromColumnList = ref<string[]>([])
 const wTbList = ref<string[]>([])
 const dataSource = ref('')
@@ -119,19 +118,38 @@ async function getTables() {
   wTbList.value = (await dsQueryApi.getTables(params)) ?? []
 }
 
+function resetDatasourceDependentState() {
+  writerForm.tableSchema = ''
+  writerForm.tableName = ''
+  schemaList.value = []
+  wTbList.value = []
+  fromColumnList.value = []
+  writerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
+}
+
 function schemaChange(val: string) {
   writerForm.tableSchema = val
+  writerForm.tableName = ''
+  wTbList.value = []
+  fromColumnList.value = []
+  writerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   void getTables()
 }
 
 function wDsChange(id: number) {
-  writerForm.tableName = ''
-  fromTableName.value = ''
+  resetDatasourceDependentState()
   writerForm.datasourceId = id
   const found = wDsList.value.find((item) => item.id === id)
   dataSource.value = found?.datasource ?? ''
   if (ctx) ctx.writerDatasourceId.value = id
   emit('selectDataSource', dataSource.value)
+  if (!dataSource.value || ['hive', 'hbase', 'mongodb'].includes(dataSource.value)) {
+    return
+  }
   if (needsSchema.value) {
     void getSchema()
   } else {
@@ -143,6 +161,8 @@ async function wTbChange(tableName: string) {
   writerForm.tableName = tableName
   fromColumnList.value = []
   writerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   if (!writerForm.datasourceId) return
   const cols = await dsQueryApi.getColumns({
     datasourceId: writerForm.datasourceId,
@@ -170,6 +190,7 @@ if (ctx) {
     if (id && id !== writerForm.datasourceId) {
       const found = wDsList.value.find((item) => item.id === id)
       if (found && !['hive', 'hbase', 'mongodb'].includes(found.datasource)) {
+        resetDatasourceDependentState()
         writerForm.datasourceId = id
         dataSource.value = found.datasource
         if (needsSchema.value) {
@@ -190,7 +211,7 @@ function getData(): WriterFormData {
 }
 
 function getTableName(): string {
-  return fromTableName.value
+  return writerForm.tableName
 }
 
 onMounted(() => {

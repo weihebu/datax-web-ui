@@ -86,10 +86,17 @@ async function getTables() {
 
 function schemaChange(val: string) {
   writerForm.tableSchema = val
+  writerForm.tables = []
+  wTbList.value = []
+  checkAll.value = false
+  isIndeterminate.value = false
   void getTables()
 }
 
 function wDsChange(id: number) {
+  writerForm.tableSchema = ''
+  schemaList.value = []
+  wTbList.value = []
   writerForm.tables = []
   checkAll.value = false
   isIndeterminate.value = false

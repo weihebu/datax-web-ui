@@ -120,6 +120,7 @@ export interface DataxUser {
   username: string
   password?: string
   role: string
+  permission?: string
 }
 
 export interface RegistryRecord {

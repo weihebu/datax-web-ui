@@ -1,10 +1,13 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getToken, removeToken } from '@/utils/auth'
+import { getToken } from '@/utils/auth'
+import router from '@/router'
+import { useUserStore } from '@/store/modules/user'
 
 const service = axios.create({
   baseURL: import.meta.env.VITE_BASE_API,
-  timeout: 20000
+  timeout: 20000,
+  allowAbsoluteUrls: false
 })
 
 service.interceptors.request.use(
@@ -35,11 +38,14 @@ function handleAuthExpired(): void {
       type: 'warning'
     }
   )
-    .then(() => {
-      removeToken()
-      localStorage.removeItem('roles')
-      window.location.reload()
+    .then(async () => {
+      await useUserStore().resetToken()
+      const current = router.currentRoute.value
+      if (current.path !== '/login') {
+        await router.replace(`/login?redirect=${encodeURIComponent(current.fullPath)}`)
+      }
     })
+    .catch(() => {})
     .finally(() => {
       reloginDialogOpen = false
     })
@@ -69,7 +75,7 @@ service.interceptors.response.use(
     }
     return res
   },
-  (error: AxiosError<{ msg?: string; message?: string }>) => {
+  async (error: AxiosError<{ msg?: string; message?: string }>) => {
     const status = error.response?.status
     const message =
       error.response?.data?.msg ||
@@ -82,9 +88,11 @@ service.interceptors.response.use(
       duration: 5000
     })
     if (status === 401) {
-      removeToken()
-      localStorage.removeItem('roles')
-      window.location.hash = '#/login'
+      await useUserStore().resetToken()
+      const current = router.currentRoute.value
+      if (current.path !== '/login') {
+        await router.replace(`/login?redirect=${encodeURIComponent(current.fullPath)}`)
+      }
     }
     return Promise.reject(error)
   }

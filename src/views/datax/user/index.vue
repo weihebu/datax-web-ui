@@ -7,9 +7,9 @@
         placeholder="用户名"
         style="width: 200px"
         class="filter-item"
-        @keyup.enter="fetchData"
+        @keyup.enter="handleFilter"
       />
-      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="handleFilter">
         搜索
       </el-button>
       <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
@@ -91,7 +91,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessageBox, ElNotification, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Search } from '@element-plus/icons-vue'
 import * as userApi from '@/api/datax-user'
 import Pagination from '@/components/Pagination/index.vue'
@@ -145,7 +145,8 @@ function createEmptyTemp(): DataxUser {
     id: undefined,
     role: '',
     username: '',
-    password: ''
+    password: '',
+    permission: ''
   }
 }
 
@@ -164,6 +165,11 @@ async function fetchData() {
   } finally {
     listLoading.value = false
   }
+}
+
+function handleFilter() {
+  listQuery.current = 1
+  void fetchData()
 }
 
 function handleCreate() {
@@ -188,11 +194,12 @@ async function createData() {
 }
 
 function handleUpdate(row: DataxUser) {
-  // Never echo existing password/hash back into form inputs
+  // Never echo existing password/hash back into form inputs; preserve permission field
   Object.assign(temp, {
     id: row.id,
     username: row.username,
     role: row.role,
+    permission: row.permission ?? '',
     password: ''
   })
   dialogStatus.value = 'update'
@@ -206,7 +213,8 @@ async function updateData() {
   const payload: DataxUser = {
     id: temp.id,
     username: temp.username,
-    role: temp.role
+    role: temp.role,
+    permission: temp.permission
   }
   if (temp.password && temp.password.trim()) {
     payload.password = temp.password
@@ -224,14 +232,23 @@ async function updateData() {
 
 async function handleDelete(row: DataxUser) {
   if (row.id === undefined) return
-  await userApi.deleteUser(row.id)
-  await fetchData()
-  ElNotification({
-    title: '成功',
-    message: '删除成功',
-    type: 'success',
-    duration: 2000
-  })
+  try {
+    await ElMessageBox.confirm(`确定删除用户 "${row.username}" 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await userApi.deleteUser(row.id)
+    await fetchData()
+    ElNotification({
+      title: '成功',
+      message: '删除成功',
+      type: 'success',
+      duration: 2000
+    })
+  } catch {
+    // User cancelled
+  }
 }
 
 onMounted(() => {

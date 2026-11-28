@@ -110,19 +110,32 @@ async function getTables() {
   rTbList.value = (await dsQueryApi.getTables({ datasourceId: readerForm.datasourceId })) ?? []
 }
 
-function rDsChange(id: number) {
+function resetDatasourceDependentState() {
   readerForm.tableName = ''
+  rTbList.value = []
+  rColumnList.value = []
+  readerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
+}
+
+function rDsChange(id: number) {
+  resetDatasourceDependentState()
   readerForm.datasourceId = id
   const found = rDsList.value.find((item) => item.id === id)
   if (ctx) ctx.readerDatasourceId.value = id
   emit('selectDataSource', found?.datasource ?? '')
-  void getTables()
+  if (found?.datasource === 'hbase') {
+    void getTables()
+  }
 }
 
 async function rTbChange(tableName: string) {
   readerForm.tableName = tableName
   rColumnList.value = []
   readerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   if (!readerForm.datasourceId) return
   const cols = await dsQueryApi.getColumns({
     datasourceId: readerForm.datasourceId,
@@ -150,6 +163,7 @@ if (ctx) {
     if (id && id !== readerForm.datasourceId) {
       const found = rDsList.value.find((item) => item.id === id)
       if (found?.datasource === 'hbase') {
+        resetDatasourceDependentState()
         readerForm.datasourceId = id
         void getTables()
       }

@@ -145,18 +145,38 @@ async function getTables() {
   rTbList.value = (await dsQueryApi.getTables(params)) ?? []
 }
 
+function resetDatasourceDependentState() {
+  readerForm.tableSchema = ''
+  readerForm.tableName = ''
+  schemaList.value = []
+  rTbList.value = []
+  rColumnList.value = []
+  readerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
+}
+
 function schemaChange(val: string) {
   readerForm.tableSchema = val
+  readerForm.tableName = ''
+  rTbList.value = []
+  rColumnList.value = []
+  readerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   void getTables()
 }
 
 function rDsChange(id: number) {
-  readerForm.tableName = ''
+  resetDatasourceDependentState()
   readerForm.datasourceId = id
   const found = rDsList.value.find((item) => item.id === id)
   dataSource.value = found?.datasource ?? ''
   if (ctx) ctx.readerDatasourceId.value = id
   emit('selectDataSource', dataSource.value)
+  if (!dataSource.value || ['hive', 'hbase', 'mongodb'].includes(dataSource.value)) {
+    return
+  }
   if (needsSchema.value) {
     void getSchema()
   } else {
@@ -185,6 +205,8 @@ function rTbChange(tableName: string) {
   readerForm.tableName = tableName
   rColumnList.value = []
   readerForm.columns = []
+  checkAll.value = false
+  isIndeterminate.value = false
   void getColumns()
 }
 
@@ -204,6 +226,7 @@ if (ctx) {
     if (id && id !== readerForm.datasourceId) {
       const found = rDsList.value.find((item) => item.id === id)
       if (found && !['hive', 'hbase', 'mongodb'].includes(found.datasource)) {
+        resetDatasourceDependentState()
         readerForm.datasourceId = id
         dataSource.value = found.datasource
         if (needsSchema.value) {
