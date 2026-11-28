@@ -1,26 +1,21 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-input v-model="listQuery.jobId" placeholder="全部" style="width: 200px" />
-      <el-select v-model="listQuery.jobGroup" placeholder="执行器">
-        <el-option v-for="item in executorList" :key="item.id" :label="item.title" :value="item.id" />
+      <el-input v-model="listQuery.jobId" clearable placeholder="全部" style="width: 200px" class="filter-item" />
+      <el-select v-model="listQuery.jobGroup" placeholder="执行器" style="width: 200px" class="filter-item">
+        <el-option v-for="item in executorList" :key="item.id" :label="item.title" :value="item.id ?? 0" />
       </el-select>
-      <el-select v-model="listQuery.logStatus" placeholder="类型" style="width: 200px">
+      <el-select v-model="listQuery.logStatus" placeholder="类型" style="width: 160px" class="filter-item">
         <el-option v-for="item in logStatusList" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button v-waves class="filter-item" type="primary" icon="el-icon-search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
         搜索
       </el-button>
-      <el-button
-        class="filter-item"
-        style="margin-left: 10px;"
-        type="primary"
-        icon="el-icon-edit"
-        @click="handlerDelete"
-      >
+      <el-button class="filter-item" type="primary" :icon="Delete" @click="handlerDelete">
         清除
       </el-button>
     </div>
+
     <el-table
       v-loading="listLoading"
       :data="list"
@@ -30,320 +25,295 @@
       highlight-current-row
     >
       <el-table-column align="center" label="任务ID" width="80">
-        <template slot-scope="scope">{{ scope.row.jobId }}</template>
+        <template #default="{ row }">{{ row.jobId }}</template>
       </el-table-column>
       <el-table-column align="center" label="任务描述">
-        <template slot-scope="scope">{{ scope.row.jobDesc }}</template>
+        <template #default="{ row }">{{ row.jobDesc }}</template>
       </el-table-column>
       <el-table-column label="调度时间" align="center">
-        <template slot-scope="scope">{{ scope.row.triggerTime }}</template>
+        <template #default="{ row }">{{ row.triggerTime }}</template>
       </el-table-column>
       <el-table-column label="调度结果" align="center" width="100">
-        <template slot-scope="scope"> <span :style="`color:${scope.row.triggerCode==500?'red':''}`">{{ statusList.find(t => t.value === scope.row.triggerCode).label }}</span></template>
+        <template #default="{ row }">
+          <span :style="{ color: row.triggerCode === 500 ? 'red' : undefined }">
+            {{ getStatusLabel(row.triggerCode) }}
+          </span>
+        </template>
       </el-table-column>
-      <el-table-column label="调度备注" align="center">
-        <template slot-scope="scope">
-          <el-popover
-            placement="bottom"
-            width="400"
-            trigger="click"
-          >
-            <h5 v-html="scope.row.triggerMsg" />
-            <el-button slot="reference">查看</el-button>
+      <el-table-column label="调度备注" align="center" width="110">
+        <template #default="{ row }">
+          <el-popover placement="bottom" :width="420" trigger="click">
+            <SafeLogContent :content="row.triggerMsg" />
+            <template #reference>
+              <el-button size="small">查看</el-button>
+            </template>
           </el-popover>
         </template>
       </el-table-column>
       <el-table-column label="执行时间" align="center">
-        <template slot-scope="scope">{{ scope.row.handleTime }}</template>
+        <template #default="{ row }">{{ row.handleTime }}</template>
       </el-table-column>
-      <el-table-column label="执行结果" align="center">
-        <template slot-scope="scope"> <span :style="`color:${scope.row.handleCode==500?'red':''}`">{{ statusList.find(t => t.value === scope.row.handleCode).label }}</span></template>
+      <el-table-column label="执行结果" align="center" width="100">
+        <template #default="{ row }">
+          <span :style="{ color: row.handleCode === 500 ? 'red' : undefined }">
+            {{ getStatusLabel(row.handleCode) }}
+          </span>
+        </template>
       </el-table-column>
-      <el-table-column label="执行备注" align="center">
-        <template slot-scope="scope">
-          <el-popover
-            placement="bottom"
-            width="400"
-            trigger="click"
-          >
-            <h5 v-html="scope.row.handleMsg" />
-            <el-button slot="reference">查看</el-button>
+      <el-table-column label="执行备注" align="center" width="110">
+        <template #default="{ row }">
+          <el-popover placement="bottom" :width="420" trigger="click">
+            <SafeLogContent :content="row.handleMsg" />
+            <template #reference>
+              <el-button size="small">查看</el-button>
+            </template>
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="300">
-        <template slot-scope="{row}">
-          <el-button v-show="row.executorAddress" type="primary" @click="handleViewJobLog(row)">日志查看</el-button>
-          <el-button v-show="row.handleCode===0 && row.triggerCode===200" type="primary" @click="killRunningJob(row)">
+      <el-table-column label="操作" align="center" width="240">
+        <template #default="{ row }">
+          <el-button v-show="row.executorAddress" size="small" type="primary" @click="handleViewJobLog(row as JobLogItem)">
+            日志查看
+          </el-button>
+          <el-button
+            v-show="row.handleCode === 0 && row.triggerCode === 200"
+            size="small"
+            type="danger"
+            @click="killRunningJob(row as JobLogItem)"
+          >
             终止任务
           </el-button>
         </template>
       </el-table-column>
     </el-table>
-    <pagination
-      v-show="total>0"
+
+    <Pagination
+      v-show="total > 0"
       :total="total"
-      :page.sync="listQuery.current"
-      :limit.sync="listQuery.size"
+      v-model:page="listQuery.current"
+      v-model:limit="listQuery.size"
       @pagination="fetchData"
     />
 
-    <el-dialog :title="textMap[dialogStatus]" :visible.sync="dialogFormVisible" width="600px">
-      <el-form ref="dataForm" :rules="rules" :model="temp" label-position="center" label-width="100px">
-        <el-row>
-          <el-col :span="14" :offset="5">
-            <el-form-item label="执行器">
-              <el-input size="medium" value="全部" :disabled="true" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="14" :offset="5">
-            <el-form-item label="任务">
-              <el-input size="medium" value="全部" :disabled="true" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="14" :offset="5">
-            <el-form-item label="执行器">
-              <el-select v-model="temp.deleteType" placeholder="请选择执行器" style="width: 230px">
-                <el-option v-for="item in deleteTypeList" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
+    <el-dialog title="日志清理" v-model="dialogFormVisible" width="560px">
+      <el-form ref="dataFormRef" :model="temp" label-position="right" label-width="100px">
+        <el-form-item label="执行器">
+          <el-input model-value="全部" disabled style="width: 260px" />
+        </el-form-item>
+        <el-form-item label="任务">
+          <el-input model-value="全部" disabled style="width: 260px" />
+        </el-form-item>
+        <el-form-item label="清理方式">
+          <el-select v-model="temp.deleteType" placeholder="请选择清理方式" style="width: 260px">
+            <el-option v-for="item in deleteTypeList" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" @click="deleteLog">
-          确定
-        </el-button>
-      </div>
-    </el-dialog>
-    <el-dialog title="日志查看" :visible.sync="dialogVisible" width="95%">
-      <div class="log-container">
-        <pre :loading="logLoading" v-text="logContent" />
-      </div>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogVisible = false">
-          关闭
-        </el-button>
-        <el-button type="primary" @click="loadLog">
-          刷新日志
-        </el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogFormVisible = false">取消</el-button>
+          <el-button type="primary" @click="deleteLog">确定</el-button>
+        </div>
+      </template>
     </el-dialog>
 
+    <el-dialog title="日志查看" v-model="dialogVisible" width="90%">
+      <div v-loading="logLoading" class="log-container">
+        <pre>{{ logContent }}</pre>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogVisible = false">关闭</el-button>
+          <el-button type="primary" @click="loadLog">刷新日志</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
-
 </template>
 
-<script>
-import * as log from '@/api/datax-job-log'
-import * as job from '@/api/datax-job-info'
-import waves from '@/directive/waves' // waves directive
-import Pagination from '@/components/Pagination' // secondary package based on el-pagination
+<script setup lang="ts">
+import { nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElNotification, type FormInstance } from 'element-plus'
+import { Delete, Search } from '@element-plus/icons-vue'
+import * as logApi from '@/api/datax-job-log'
+import * as jobApi from '@/api/datax-job-info'
+import Pagination from '@/components/Pagination/index.vue'
+import SafeLogContent from '@/components/SafeLogContent/index.vue'
+import type { ExecutorGroup, JobLogItem, SelectOption } from '@/types/datax'
 
-export default {
-  name: 'JobLog',
-  components: { Pagination },
-  directives: { waves },
-  filters: {
-    statusFilter(status) {
-      const statusMap = {
-        published: 'success',
-        draft: 'gray',
-        deleted: 'danger'
-      }
-      return statusMap[status]
-    }
-  },
-  data() {
-    return {
-      dialogVisible: false,
-      list: null,
-      listLoading: true,
-      total: 0,
-      listQuery: {
-        current: 1,
-        size: 10,
-        jobGroup: 0,
-        jobId: '',
-        logStatus: -1,
-        filterTime: ''
-      },
-      dialogPluginVisible: false,
-      pluginData: [],
-      dialogFormVisible: false,
-      dialogStatus: '',
-      executorList: '',
-      textMap: {
-        create: 'Clear'
-      },
-      rules: {},
-      temp: {
-        deleteType: 1,
-        jobGroup: 0,
-        jobId: 0
-      },
-      statusList: [
-        { value: 500, label: '失败' },
-        { value: 502, label: '失败(超时)' },
-        { value: 200, label: '成功' },
-        { value: 0, label: '无' }
-      ],
-      deleteTypeList: [
-        { value: 1, label: '清理一个月之前日志数据' },
-        { value: 2, label: '清理三个月之前日志数据' },
-        { value: 3, label: '清理六个月之前日志数据' },
-        { value: 4, label: '清理一年之前日志数据' },
-        { value: 5, label: '清理一千条以前日志数据' },
-        { value: 6, label: '清理一万条以前日志数据' },
-        { value: 7, label: '清理三万条以前日志数据' },
-        { value: 8, label: '清理十万条以前日志数据' },
-        { value: 9, label: '清理所有日志数据' }
-      ],
-      logStatusList: [
-        { value: -1, label: '全部' },
-        { value: 1, label: '成功' },
-        { value: 2, label: '失败' },
-        { value: 3, label: '进行中' }
-      ],
-      // 日志查询参数
-      jobLogQuery: {
-        executorAddress: '',
-        triggerTime: '',
-        id: '',
-        fromLineNum: 1
-      },
-      // 日志内容
-      logContent: '',
-      // 显示日志
-      logShow: false,
-      // 日志显示加载中效果
-      logLoading: false
-    }
-  },
-  created() {
-    this.fetchData()
-    this.getExecutor()
-  },
+defineOptions({ name: 'JobLog' })
 
-  methods: {
-    fetchData() {
-      this.listLoading = true
-      const param = Object.assign({}, this.listQuery)
-      const urlJobId = this.$route.query.jobId
-      if (urlJobId > 0 && !param.jobId) {
-        param.jobId = urlJobId
-      } else if (!urlJobId && !param.jobId) {
-        param.jobId = 0
-      }
-      log.getList(param).then(response => {
-        const { content } = response
-        this.total = content.recordsTotal
-        this.list = content.data
-        this.listLoading = false
-      })
-    },
-    getExecutor() {
-      job.getExecutorList().then(response => {
-        const { content } = response
-        this.executorList = content
-        const defaultParam = { id: 0, title: '全部' }
-        this.executorList.unshift(defaultParam)
-        this.listQuery.jobGroup = this.executorList[0].id
-      })
-    },
-    handlerDelete() {
-      this.dialogStatus = 'create'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    deleteLog() {
-      log.clearLog(this.temp.jobGroup, this.temp.jobId, this.temp.deleteType).then(response => {
-        this.fetchData()
-        this.dialogFormVisible = false
-        this.$notify({
-          title: 'Success',
-          message: 'Delete Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
-      // const index = this.list.indexOf(row)
-    },
-    // 查看日志
-    handleViewJobLog(row) {
-      // const str = location.href.split('#')[0]
-      // window.open(`${str}#/ router的name `)
-      this.dialogVisible = true
+const route = useRoute()
+const dataFormRef = ref<FormInstance | null>(null)
 
-      this.jobLogQuery.executorAddress = row.executorAddress
-      this.jobLogQuery.id = row.id
-      this.jobLogQuery.triggerTime = Date.parse(row.triggerTime)
-      if (this.logShow === false) {
-        this.logShow = true
-      }
-      // window.open(`#/data/log?executorAddress=${this.jobLogQuery.executorAddress}&triggerTime=${this.jobLogQuery.triggerTime}&id=${this.jobLogQuery.id}&fromLineNum=${this.jobLogQuery.fromLineNum}`)
-      this.loadLog()
-    },
-    // 获取日志
-    loadLog() {
-      this.logLoading = true
-      log.viewJobLog(this.jobLogQuery.executorAddress, this.jobLogQuery.triggerTime, this.jobLogQuery.id,
-        this.jobLogQuery.fromLineNum).then(response => {
-        // 判断是否是 '\n'，如果是表示显示完成，不重新加载
-        if (response.content.logContent === '\n') {
-          // this.jobLogQuery.fromLineNum = response.toLineNum - 20;
-          // 重新加载
-          // setTimeout(() => {
-          //   this.loadLog()
-          // }, 2000);
-        } else {
-          this.logContent = response.content.logContent
-        }
-        this.logLoading = false
-      })
-    },
-    killRunningJob(row) {
-      log.killJob(row).then(response => {
-        this.fetchData()
-        this.dialogFormVisible = false
-        this.$notify({
-          title: 'Success',
-          message: 'Kill Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
+const dialogVisible = ref(false)
+const dialogFormVisible = ref(false)
+const list = ref<JobLogItem[]>([])
+const listLoading = ref(true)
+const total = ref(0)
+const executorList = ref<Array<Pick<ExecutorGroup, 'id' | 'title'>>>([])
+const logContent = ref('')
+const logLoading = ref(false)
+
+const listQuery = reactive({
+  current: 1,
+  size: 10,
+  jobGroup: 0,
+  jobId: '',
+  logStatus: -1,
+  filterTime: ''
+})
+
+const temp = reactive({
+  deleteType: 1,
+  jobGroup: 0,
+  jobId: 0
+})
+
+const jobLogQuery = reactive({
+  executorAddress: '',
+  triggerTime: 0,
+  id: 0,
+  fromLineNum: 1
+})
+
+const statusList: SelectOption<number>[] = [
+  { value: 500, label: '失败' },
+  { value: 502, label: '失败(超时)' },
+  { value: 200, label: '成功' },
+  { value: 0, label: '无' }
+]
+
+const deleteTypeList: SelectOption<number>[] = [
+  { value: 1, label: '清理一个月之前日志数据' },
+  { value: 2, label: '清理三个月之前日志数据' },
+  { value: 3, label: '清理六个月之前日志数据' },
+  { value: 4, label: '清理一年之前日志数据' },
+  { value: 5, label: '清理一千条以前日志数据' },
+  { value: 6, label: '清理一万条以前日志数据' },
+  { value: 7, label: '清理三万条以前日志数据' },
+  { value: 8, label: '清理十万条以前日志数据' },
+  { value: 9, label: '清理所有日志数据' }
+]
+
+const logStatusList: SelectOption<number>[] = [
+  { value: -1, label: '全部' },
+  { value: 1, label: '成功' },
+  { value: 2, label: '失败' },
+  { value: 3, label: '进行中' }
+]
+
+function getStatusLabel(code: number): string {
+  return statusList.find((t) => t.value === code)?.label ?? '-'
+}
+
+async function fetchData() {
+  listLoading.value = true
+  try {
+    const param: Record<string, unknown> = { ...listQuery }
+    const urlJobId = Number(route.query.jobId || 0)
+    if (urlJobId > 0 && !param.jobId) {
+      param.jobId = urlJobId
+    } else if (!urlJobId && !param.jobId) {
+      param.jobId = 0
     }
+    const response = await logApi.getList(param)
+    total.value = response?.content?.recordsTotal ?? 0
+    list.value = response?.content?.data ?? []
+  } finally {
+    listLoading.value = false
   }
 }
+
+async function getExecutor() {
+  const response = await jobApi.getExecutorList()
+  const items = response?.content ?? []
+  executorList.value = [{ id: 0, title: '全部' }, ...items]
+  listQuery.jobGroup = 0
+}
+
+function handlerDelete() {
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function deleteLog() {
+  await logApi.clearLog(temp.jobGroup, temp.jobId, temp.deleteType)
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '日志清理成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+function handleViewJobLog(row: JobLogItem) {
+  dialogVisible.value = true
+  jobLogQuery.executorAddress = row.executorAddress || ''
+  jobLogQuery.id = row.id
+  jobLogQuery.triggerTime = Date.parse(row.triggerTime)
+  void loadLog()
+}
+
+async function loadLog() {
+  logLoading.value = true
+  try {
+    const response = await logApi.viewJobLog(
+      jobLogQuery.executorAddress,
+      jobLogQuery.triggerTime,
+      jobLogQuery.id,
+      jobLogQuery.fromLineNum
+    )
+    const content = response?.content?.logContent ?? ''
+    if (content !== '\n') {
+      logContent.value = content
+    }
+  } finally {
+    logLoading.value = false
+  }
+}
+
+async function killRunningJob(row: JobLogItem) {
+  await logApi.killJob(row)
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '任务终止成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+onMounted(() => {
+  void fetchData()
+  void getExecutor()
+})
 </script>
 
 <style lang="scss" scoped>
-  .log-container {
-    margin-bottom: 20px;
-    background: #f5f5f5;
-    width: 100%;
-    height: 400px;
-    overflow: scroll;
-    pre {
-      display: block;
-      padding: 10px;
-      margin: 0 0 10.5px;
-      word-break: break-all;
-      word-wrap: break-word;
-      color: #334851;
-      background-color: #f5f5f5;
-      // border: 1px solid #ccd1d3;
-      border-radius: 1px;
-    }
+.log-container {
+  margin-bottom: 12px;
+  background: #f5f5f5;
+  width: 100%;
+  height: 450px;
+  overflow: auto;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+
+  pre {
+    display: block;
+    padding: 12px;
+    margin: 0;
+    word-break: break-all;
+    word-wrap: break-word;
+    color: #334851;
+    background-color: #f5f5f5;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
   }
+}
 </style>

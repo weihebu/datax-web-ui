@@ -1,67 +1,62 @@
 <template>
-  <el-row :gutter="80" class="panel-group">
-    <el-col :xs="16" :sm="16" :lg="8" class="card-panel-col">
-      <div class="card-panel" @click="handleSetLineChartData('chartInfo')">
-        <div class="card-panel-icon-wrapper icon-people">
+  <el-row :gutter="40" class="panel-group">
+    <el-col :xs="24" :sm="8" :lg="8" class="card-panel-col">
+      <div class="card-panel" @click="emit('select', 'chartInfo')">
+        <div class="card-panel-icon-wrapper icon-success">
           <svg-icon icon-class="success" class-name="card-panel-icon" />
         </div>
         <div class="card-panel-description">
-          <div class="card-panel-text">
-            成功
-          </div>
-          <count-to :start-val="0" :end-val="successCount" :duration="2600" class="card-panel-num" />
+          <div class="card-panel-text">成功</div>
+          <CountTo :start-val="0" :end-val="successCount" :duration="1800" class="card-panel-num" />
         </div>
       </div>
     </el-col>
-    <el-col :xs="16" :sm="16" :lg="8" class="card-panel-col">
+    <el-col :xs="24" :sm="8" :lg="8" class="card-panel-col">
       <div class="card-panel">
-        <div class="card-panel-icon-wrapper icon-message">
+        <div class="card-panel-icon-wrapper icon-fail">
           <svg-icon icon-class="fail" class-name="card-panel-icon" />
         </div>
         <div class="card-panel-description">
-          <div class="card-panel-text">
-            失败
-          </div>
-          <count-to :start-val="0" :end-val="failCount" :duration="3000" class="card-panel-num" />
+          <div class="card-panel-text">失败</div>
+          <CountTo :start-val="0" :end-val="failCount" :duration="2000" class="card-panel-num" />
         </div>
       </div>
     </el-col>
-    <el-col :xs="16" :sm="16" :lg="8" class="card-panel-col">
+    <el-col :xs="24" :sm="8" :lg="8" class="card-panel-col">
       <div class="card-panel">
-        <div class="card-panel-icon-wrapper icon-money">
+        <div class="card-panel-icon-wrapper icon-running">
           <svg-icon icon-class="running" class-name="card-panel-icon" />
         </div>
         <div class="card-panel-description">
-          <div class="card-panel-text">
-            执行中
-          </div>
-          <count-to :start-val="0" :end-val="runningCount" :duration="3200" class="card-panel-num" />
+          <div class="card-panel-text">执行中</div>
+          <CountTo :start-val="0" :end-val="runningCount" :duration="2200" class="card-panel-num" />
         </div>
       </div>
     </el-col>
   </el-row>
 </template>
 
-<script>
-import CountTo from 'vue-count-to'
+<script setup lang="ts">
+import CountTo from '@/components/CountTo/index.vue'
 
-export default {
-  components: {
-    CountTo
-  },
-  data() {
-    return {
-      successCount: parseInt(localStorage.getItem('countSucTotal')),
-      failCount: parseInt(localStorage.getItem('countFailTotal')),
-      runningCount: parseInt(localStorage.getItem('countRunningTotal'))
-    }
-  },
-  methods: {
-    handleSetLineChartData(type) {
-      this.$emit('handleSetLineChartData', type)
-    }
+defineOptions({ name: 'PanelGroup' })
+
+withDefaults(
+  defineProps<{
+    successCount?: number
+    failCount?: number
+    runningCount?: number
+  }>(),
+  {
+    successCount: 0,
+    failCount: 0,
+    runningCount: 0
   }
-}
+)
+
+const emit = defineEmits<{
+  (e: 'select', type: string): void
+}>()
 </script>
 
 <style lang="scss" scoped>
@@ -80,45 +75,37 @@ export default {
     overflow: hidden;
     color: #666;
     background: #fff;
-    box-shadow: 4px 4px 40px rgba(0, 0, 0, .05);
-    border-color: rgba(0, 0, 0, .05);
+    box-shadow: 4px 4px 40px rgba(0, 0, 0, 0.05);
+    border-radius: 6px;
 
     &:hover {
       .card-panel-icon-wrapper {
         color: #fff;
       }
 
-      .icon-people {
+      .icon-success {
         background: #40c9c6;
       }
 
-      .icon-message {
-        background: #36a3f7;
-      }
-
-      .icon-money {
+      .icon-fail {
         background: #f4516c;
       }
 
-      .icon-shopping {
-        background: #34bfa3
+      .icon-running {
+        background: #36a3f7;
       }
     }
 
-    .icon-people {
+    .icon-success {
       color: #40c9c6;
     }
 
-    .icon-message {
-      color: #36a3f7;
-    }
-
-    .icon-money {
+    .icon-fail {
       color: #f4516c;
     }
 
-    .icon-shopping {
-      color: #34bfa3
+    .icon-running {
+      color: #36a3f7;
     }
 
     .card-panel-icon-wrapper {
@@ -138,7 +125,7 @@ export default {
       float: right;
       font-weight: bold;
       margin: 26px;
-      margin-left: 0px;
+      margin-left: 0;
 
       .card-panel-text {
         line-height: 18px;
@@ -150,25 +137,6 @@ export default {
       .card-panel-num {
         font-size: 20px;
       }
-    }
-  }
-}
-
-@media (max-width:550px) {
-  .card-panel-description {
-    display: none;
-  }
-
-  .card-panel-icon-wrapper {
-    float: none !important;
-    width: 100%;
-    height: 100%;
-    margin: 0 !important;
-
-    .svg-icon {
-      display: block;
-      margin: 14px auto !important;
-      float: none !important;
     }
   }
 }

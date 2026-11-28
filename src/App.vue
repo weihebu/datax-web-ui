@@ -1,11 +1,14 @@
 <template>
-  <div id="app">
+  <el-config-provider :locale="zhCn" :size="appStore.size">
     <router-view />
-  </div>
+  </el-config-provider>
 </template>
 
-<script>
-export default {
-  name: 'App'
-}
+<script setup lang="ts">
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import { useAppStore } from '@/store/modules/app'
+
+defineOptions({ name: 'App' })
+
+const appStore = useAppStore()
 </script>

@@ -1,228 +1,253 @@
 <template>
-  <div id="tags-view-container" class="tags-view-container">
-    <scroll-pane ref="scrollPane" class="tags-view-wrapper">
+  <div ref="containerRef" id="tags-view-container" class="tags-view-container">
+    <ScrollPane ref="scrollPaneRef" class="tags-view-wrapper">
       <router-link
         v-for="tag in visitedViews"
-        ref="tag"
         :key="tag.path"
-        :class="isActive(tag)?'active':''"
-        :to="{ path: tag.path, query: tag.query, fullPath: tag.fullPath }"
-        tag="span"
-        class="tags-view-item"
-        @click.middle.native="closeSelectedTag(tag)"
-        @contextmenu.prevent.native="openMenu(tag,$event)"
+        :to="{ path: tag.path, query: tag.query }"
+        custom
+        v-slot="{ navigate }"
       >
-        {{ tag.title }}
-        <span v-if="!tag.meta.affix" class="el-icon-close" @click.prevent.stop="closeSelectedTag(tag)" />
+        <span
+          :ref="(el) => setTagRef(tag.path, el as HTMLElement | null)"
+          :class="{ active: isActive(tag) }"
+          class="tags-view-item"
+          @click="navigate"
+          @click.middle="closeSelectedTag(tag)"
+          @contextmenu.prevent="openMenu(tag, $event)"
+        >
+          {{ tag.title }}
+          <el-icon
+            v-if="!tag.meta?.affix"
+            class="close-icon"
+            @click.prevent.stop="closeSelectedTag(tag)"
+          >
+            <Close />
+          </el-icon>
+        </span>
       </router-link>
-    </scroll-pane>
-    <ul v-show="visible" :style="{left:left+'px',top:top+'px'}" class="contextmenu">
-      <li @click="refreshSelectedTag(selectedTag)">Refresh</li>
-      <li v-if="!(selectedTag.meta&&selectedTag.meta.affix)" @click="closeSelectedTag(selectedTag)">Close</li>
-      <li @click="closeOthersTags">Close Others</li>
-      <li @click="closeAllTags(selectedTag)">Close All</li>
+    </ScrollPane>
+    <ul v-show="visible" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
+      <li @click="refreshSelectedTag(selectedTag)">刷新</li>
+      <li v-if="!(selectedTag?.meta?.affix)" @click="closeSelectedTag(selectedTag)">关闭</li>
+      <li @click="closeOthersTags">关闭其他</li>
+      <li @click="closeAllTags(selectedTag)">关闭所有</li>
     </ul>
   </div>
 </template>
 
-<script>
-import ScrollPane from './ScrollPane'
-import path from 'path'
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
+import { Close } from '@element-plus/icons-vue'
+import { useTagsViewStore, type TagView } from '@/store/modules/tagsView'
+import { usePermissionStore } from '@/store/modules/permission'
+import { resolvePath } from '@/utils/validate'
+import ScrollPane from './ScrollPane.vue'
 
-export default {
-  components: { ScrollPane },
-  data() {
-    return {
-      visible: false,
-      top: 0,
-      left: 0,
-      selectedTag: {},
-      affixTags: []
-    }
-  },
-  computed: {
-    visitedViews() {
-      return this.$store.state.tagsView.visitedViews
-    },
-    routes() {
-      return this.$store.state.permission.routes
-    }
-  },
-  watch: {
-    $route() {
-      this.addTags()
-      this.moveToCurrentTag()
-    },
-    visible(value) {
-      if (value) {
-        document.body.addEventListener('click', this.closeMenu)
-      } else {
-        document.body.removeEventListener('click', this.closeMenu)
-      }
-    }
-  },
-  mounted() {
-    this.initTags()
-    this.addTags()
-  },
-  methods: {
-    isActive(route) {
-      return route.path === this.$route.path
-    },
-    filterAffixTags(routes, basePath = '/') {
-      let tags = []
-      routes.forEach(route => {
-        if (route.meta && route.meta.affix) {
-          const tagPath = path.resolve(basePath, route.path)
-          tags.push({
-            fullPath: tagPath,
-            path: tagPath,
-            name: route.name,
-            meta: { ...route.meta }
-          })
-        }
-        if (route.children) {
-          const tempTags = this.filterAffixTags(route.children, route.path)
-          if (tempTags.length >= 1) {
-            tags = [...tags, ...tempTags]
-          }
-        }
-      })
-      return tags
-    },
-    initTags() {
-      const affixTags = this.affixTags = this.filterAffixTags(this.routes)
-      for (const tag of affixTags) {
-        // Must have tag name
-        if (tag.name) {
-          this.$store.dispatch('tagsView/addVisitedView', tag)
-        }
-      }
-    },
-    addTags() {
-      const { name } = this.$route
-      if (name) {
-        this.$store.dispatch('tagsView/addView', this.$route)
-      }
-      return false
-    },
-    moveToCurrentTag() {
-      const tags = this.$refs.tag
-      this.$nextTick(() => {
-        for (const tag of tags) {
-          if (tag.to.path === this.$route.path) {
-            this.$refs.scrollPane.moveToTarget(tag)
-            // when query is different then update
-            if (tag.to.fullPath !== this.$route.fullPath) {
-              this.$store.dispatch('tagsView/updateVisitedView', this.$route)
-            }
-            break
-          }
-        }
-      })
-    },
-    refreshSelectedTag(view) {
-      this.$store.dispatch('tagsView/delCachedView', view).then(() => {
-        const { fullPath } = view
-        this.$nextTick(() => {
-          this.$router.replace({
-            path: '/redirect' + fullPath
-          })
-        })
-      })
-    },
-    closeSelectedTag(view) {
-      this.$store.dispatch('tagsView/delView', view).then(({ visitedViews }) => {
-        if (this.isActive(view)) {
-          this.toLastView(visitedViews, view)
-        }
-      })
-    },
-    closeOthersTags() {
-      this.$router.push(this.selectedTag)
-      this.$store.dispatch('tagsView/delOthersViews', this.selectedTag).then(() => {
-        this.moveToCurrentTag()
-      })
-    },
-    closeAllTags(view) {
-      this.$store.dispatch('tagsView/delAllViews').then(({ visitedViews }) => {
-        if (this.affixTags.some(tag => tag.path === view.path)) {
-          return
-        }
-        this.toLastView(visitedViews, view)
-      })
-    },
-    toLastView(visitedViews, view) {
-      const latestView = visitedViews.slice(-1)[0]
-      if (latestView) {
-        this.$router.push(latestView)
-      } else {
-        // now the default is to redirect to the home page if there is no tags-view,
-        // you can adjust it according to your needs.
-        if (view.name === 'Dashboard') {
-          // to reload home page
-          this.$router.replace({ path: '/redirect' + view.fullPath })
-        } else {
-          this.$router.push('/')
-        }
-      }
-    },
-    openMenu(tag, e) {
-      const menuMinWidth = 105
-      const offsetLeft = this.$el.getBoundingClientRect().left // container margin left
-      const offsetWidth = this.$el.offsetWidth // container width
-      const maxLeft = offsetWidth - menuMinWidth // left boundary
-      const left = e.clientX - offsetLeft + 15 // 15: margin right
+defineOptions({ name: 'TagsView' })
 
-      if (left > maxLeft) {
-        this.left = maxLeft
-      } else {
-        this.left = left
-      }
+const route = useRoute()
+const router = useRouter()
+const tagsViewStore = useTagsViewStore()
+const permissionStore = usePermissionStore()
 
-      this.top = e.clientY
-      this.visible = true
-      this.selectedTag = tag
-    },
-    closeMenu() {
-      this.visible = false
+const containerRef = ref<HTMLElement | null>(null)
+const scrollPaneRef = ref<InstanceType<typeof ScrollPane> | null>(null)
+const tagElements = new Map<string, HTMLElement>()
+
+const visible = ref(false)
+const top = ref(0)
+const left = ref(0)
+const selectedTag = ref<TagView | null>(null)
+const affixTags = ref<TagView[]>([])
+
+const visitedViews = computed(() => tagsViewStore.visitedViews)
+const routes = computed(() => permissionStore.routes)
+
+function setTagRef(path: string, el: HTMLElement | null) {
+  if (el) {
+    tagElements.set(path, el)
+  } else {
+    tagElements.delete(path)
+  }
+}
+
+function isActive(tag: TagView): boolean {
+  return tag.path === route.path
+}
+
+function filterAffixTags(routeList: RouteRecordRaw[], basePath = '/'): TagView[] {
+  let tags: TagView[] = []
+  for (const r of routeList) {
+    if (r.meta?.affix) {
+      const tagPath = resolvePath(basePath, r.path)
+      tags.push({
+        fullPath: tagPath,
+        path: tagPath,
+        name: r.name,
+        title: (r.meta?.title as string) || 'no-name',
+        meta: { ...r.meta }
+      })
+    }
+    if (r.children && r.children.length > 0) {
+      const childTags = filterAffixTags(r.children, resolvePath(basePath, r.path))
+      tags = tags.concat(childTags)
+    }
+  }
+  return tags
+}
+
+function initTags() {
+  affixTags.value = filterAffixTags(routes.value)
+  for (const tag of affixTags.value) {
+    if (tag.name) {
+      tagsViewStore.addVisitedView(tag)
     }
   }
 }
+
+function addTags() {
+  if (route.name) {
+    tagsViewStore.addView(route)
+  }
+}
+
+function moveToCurrentTag() {
+  nextTick(() => {
+    const el = tagElements.get(route.path) ?? null
+    scrollPaneRef.value?.moveToTarget(el)
+    const current = visitedViews.value.find((v) => v.path === route.path)
+    if (current && current.fullPath !== route.fullPath) {
+      tagsViewStore.updateVisitedView(route)
+    }
+  })
+}
+
+async function refreshSelectedTag(view: TagView | null) {
+  if (!view) return
+  await tagsViewStore.delCachedView(view)
+  nextTick(() => {
+    void router.replace({ path: `/redirect${view.fullPath}` })
+  })
+}
+
+async function closeSelectedTag(view: TagView | null) {
+  if (!view) return
+  const { visitedViews: remaining } = await tagsViewStore.delView(view)
+  if (isActive(view)) {
+    toLastView(remaining, view)
+  }
+}
+
+async function closeOthersTags() {
+  if (!selectedTag.value) return
+  await router.push(selectedTag.value.fullPath)
+  await tagsViewStore.delOthersViews(selectedTag.value)
+  moveToCurrentTag()
+}
+
+async function closeAllTags(view: TagView | null) {
+  const { visitedViews: remaining } = await tagsViewStore.delAllViews()
+  if (view && affixTags.value.some((tag) => tag.path === view.path)) {
+    return
+  }
+  toLastView(remaining, view)
+}
+
+function toLastView(remainingViews: TagView[], view: TagView | null) {
+  const latestView = remainingViews[remainingViews.length - 1]
+  if (latestView) {
+    void router.push(latestView.fullPath)
+  } else if (view?.name === 'Dashboard') {
+    void router.replace({ path: `/redirect${view.fullPath}` })
+  } else {
+    void router.push('/')
+  }
+}
+
+function openMenu(tag: TagView, e: MouseEvent) {
+  const menuMinWidth = 105
+  const container = containerRef.value
+  const offsetLeft = container ? container.getBoundingClientRect().left : 0
+  const offsetWidth = container ? container.offsetWidth : window.innerWidth
+  const maxLeft = offsetWidth - menuMinWidth
+  const calculatedLeft = e.clientX - offsetLeft + 15
+
+  left.value = calculatedLeft > maxLeft ? maxLeft : calculatedLeft
+  top.value = e.clientY
+  visible.value = true
+  selectedTag.value = tag
+}
+
+function closeMenu() {
+  visible.value = false
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    addTags()
+    moveToCurrentTag()
+  }
+)
+
+watch(visible, (value) => {
+  if (value) {
+    document.body.addEventListener('click', closeMenu)
+  } else {
+    document.body.removeEventListener('click', closeMenu)
+  }
+})
+
+onMounted(() => {
+  initTags()
+  addTags()
+})
+
+onBeforeUnmount(() => {
+  document.body.removeEventListener('click', closeMenu)
+})
 </script>
 
 <style lang="scss" scoped>
 .tags-view-container {
-  height: 50px;
+  height: 34px;
   width: 100%;
   background: #fff;
   border-bottom: 1px solid #d8dce5;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, .12), 0 0 3px 0 rgba(0, 0, 0, .04);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.12), 0 0 3px 0 rgba(0, 0, 0, 0.04);
+
   .tags-view-wrapper {
     .tags-view-item {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       position: relative;
       cursor: pointer;
-      height: 35px;
-      line-height: 35px;
+      height: 26px;
+      line-height: 26px;
       border: 1px solid #d8dce5;
       color: #495060;
       background: #fff;
-      padding: 0 15px;
-      font-size: 13px;
-      margin-left: 10px;
-      margin-top: 15px;
-      border-radius: 3px 3px 0 0;
+      padding: 0 8px;
+      font-size: 12px;
+      margin-left: 5px;
+      margin-top: 4px;
+
       &:first-of-type {
         margin-left: 15px;
       }
+
       &:last-of-type {
         margin-right: 15px;
       }
+
       &.active {
-        background-color: #198fff;
+        background-color: #42b983;
         color: #fff;
-        border-color: #198fff;
+        border-color: #42b983;
+
         &::before {
           content: '';
           background: #fff;
@@ -234,52 +259,42 @@ export default {
           margin-right: 2px;
         }
       }
+
+      .close-icon {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        font-size: 10px;
+        transition: all 0.2s ease;
+
+        &:hover {
+          background-color: #b4bccc;
+          color: #fff;
+        }
+      }
     }
   }
+
   .contextmenu {
     margin: 0;
     background: #fff;
     z-index: 3000;
-    position: absolute;
+    position: fixed;
     list-style-type: none;
     padding: 5px 0;
     border-radius: 4px;
     font-size: 12px;
     font-weight: 400;
     color: #333;
-    box-shadow: 2px 2px 3px 0 rgba(0, 0, 0, .3);
+    box-shadow: 2px 2px 3px 0 rgba(0, 0, 0, 0.3);
+
     li {
       margin: 0;
       padding: 7px 16px;
       cursor: pointer;
+
       &:hover {
         background: #eee;
-      }
-    }
-  }
-}
-</style>
-
-<style lang="scss">
-//reset element css of el-icon-close
-.tags-view-wrapper {
-  .tags-view-item {
-    .el-icon-close {
-      width: 16px;
-      height: 16px;
-      vertical-align: 2px;
-      border-radius: 50%;
-      text-align: center;
-      transition: all .3s cubic-bezier(.645, .045, .355, 1);
-      transform-origin: 100% 50%;
-      &:before {
-        transform: scale(.6);
-        display: inline-block;
-        vertical-align: -3px;
-      }
-      &:hover {
-        background-color: #b4bccc;
-        color: #fff;
       }
     }
   }

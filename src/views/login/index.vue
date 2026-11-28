@@ -1,9 +1,15 @@
 <template>
   <div class="login-container">
-    <el-form ref="loginForm" :model="loginForm" :rules="loginRules" class="login-form" autocomplete="on" label-position="left">
-
+    <el-form
+      ref="loginFormRef"
+      :model="loginForm"
+      :rules="loginRules"
+      class="login-form"
+      autocomplete="on"
+      label-position="left"
+    >
       <div class="title-container">
-        <h3 class="title">Login Form</h3>
+        <h3 class="title">DataX Web 登录</h3>
       </div>
 
       <el-form-item prop="username">
@@ -11,33 +17,33 @@
           <svg-icon icon-class="user" />
         </span>
         <el-input
-          ref="username"
+          ref="usernameInputRef"
           v-model="loginForm.username"
-          placeholder="Username"
+          placeholder="用户名"
           name="username"
           type="text"
           tabindex="1"
-          autocomplete="on"
+          autocomplete="username"
         />
       </el-form-item>
 
-      <el-tooltip v-model="capsTooltip" content="Caps lock is On" placement="right" manual>
+      <el-tooltip :visible="capsTooltip" content="大写锁定已开启" placement="right">
         <el-form-item prop="password">
           <span class="svg-container">
             <svg-icon icon-class="password" />
           </span>
           <el-input
             :key="passwordType"
-            ref="password"
+            ref="passwordInputRef"
             v-model="loginForm.password"
             :type="passwordType"
-            placeholder="Password"
+            placeholder="密码"
             name="password"
             tabindex="2"
-            autocomplete="on"
-            @keyup.native="checkCapslock"
+            autocomplete="current-password"
+            @keyup="checkCapslock"
             @blur="capsTooltip = false"
-            @keyup.enter.native="handleLogin"
+            @keyup.enter="handleLogin"
           />
           <span class="show-pwd" @click="showPwd">
             <svg-icon :icon-class="passwordType === 'password' ? 'eye' : 'eye-open'" />
@@ -45,187 +51,161 @@
         </el-form-item>
       </el-tooltip>
 
-      <el-button :loading="loading" type="primary" style="width:100%;margin-bottom:30px;" @click.native.prevent="handleLogin">Login</el-button>
-    </el-form>
+      <div class="remember-row">
+        <el-checkbox v-model="loginForm.rememberMe">记住我（7天免登录）</el-checkbox>
+      </div>
 
-    <el-dialog title="Or connect with" :visible.sync="showDialog">
-      Can not be simulated on local, so please combine you own business simulation! ! !
-      <br>
-      <br>
-      <br>
-      <social-sign />
-    </el-dialog>
+      <el-button
+        :loading="loading"
+        type="primary"
+        style="width: 100%; margin-bottom: 30px"
+        @click.prevent="handleLogin"
+      >
+        登 录
+      </el-button>
+    </el-form>
   </div>
 </template>
 
-<script>
-// import { validUsername } from '@/utils/validate'
-import SocialSign from './components/SocialSignin'
+<script setup lang="ts">
+import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+import type { FormInstance, FormRules, InputInstance } from 'element-plus'
+import { useUserStore } from '@/store/modules/user'
+import { sanitizeRedirect } from '@/utils/security'
 
-export default {
-  name: 'Login',
-  components: { SocialSign },
-  data() {
-    // const validateUsername = (rule, value, callback) => {
-    //   if (!validUsername(value)) {
-    //     callback(new Error('Please enter the correct user name'))
-    //   } else {
-    //     callback()
-    //   }
-    // }
-    const validatePassword = (rule, value, callback) => {
-      if (value.length < 6) {
-        callback(new Error('The password can not be less than 6 digits'))
-      } else {
-        callback()
+defineOptions({ name: 'Login' })
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const loginFormRef = ref<FormInstance | null>(null)
+const usernameInputRef = ref<InputInstance | null>(null)
+const passwordInputRef = ref<InputInstance | null>(null)
+
+const loginForm = reactive({
+  username: '',
+  password: '',
+  rememberMe: false
+})
+
+const loginRules: FormRules = {
+  username: [{ required: true, trigger: 'blur', message: '请输入用户名' }],
+  password: [
+    { required: true, trigger: 'blur', message: '请输入密码' },
+    { min: 6, trigger: 'blur', message: '密码长度不能少于 6 位' }
+  ]
+}
+
+const passwordType = ref<'password' | 'text'>('password')
+const capsTooltip = ref(false)
+const loading = ref(false)
+const redirect = ref<string>('/')
+const otherQuery = ref<Record<string, string | string[]>>({})
+
+function getOtherQuery(query: LocationQuery): Record<string, string | string[]> {
+  const result: Record<string, string | string[]> = {}
+  for (const key of Object.keys(query)) {
+    if (key !== 'redirect') {
+      const value = query[key]
+      if (value !== null && value !== undefined) {
+        result[key] = Array.isArray(value)
+          ? value.filter((v): v is string => typeof v === 'string')
+          : value
       }
     }
-    return {
-      loginForm: {
-        username: '',
-        password: ''
-      },
-      loginRules: {
-        // username: [{ required: true, trigger: 'blur', validator: validateUsername }],
-        password: [{ required: true, trigger: 'blur', validator: validatePassword }]
-      },
-      passwordType: 'password',
-      capsTooltip: false,
-      loading: false,
-      showDialog: false,
-      redirect: undefined,
-      otherQuery: {}
+  }
+  return result
+}
+
+watch(
+  () => route.query,
+  (query) => {
+    redirect.value = sanitizeRedirect(query.redirect)
+    otherQuery.value = getOtherQuery(query)
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  if (!loginForm.username) {
+    usernameInputRef.value?.focus()
+  } else if (!loginForm.password) {
+    passwordInputRef.value?.focus()
+  }
+})
+
+function checkCapslock(e: KeyboardEvent) {
+  const { key, shiftKey } = e
+  if (key && key.length === 1) {
+    if ((shiftKey && key >= 'a' && key <= 'z') || (!shiftKey && key >= 'A' && key <= 'Z')) {
+      capsTooltip.value = true
+    } else {
+      capsTooltip.value = false
     }
-  },
-  watch: {
-    $route: {
-      handler: function(route) {
-        const query = route.query
-        if (query) {
-          this.redirect = query.redirect
-          this.otherQuery = this.getOtherQuery(query)
-        }
-      },
-      immediate: true
-    }
-  },
-  created() {
-    // window.addEventListener('storage', this.afterQRScan)
-  },
-  mounted() {
-    if (this.loginForm.username === '') {
-      this.$refs.username.focus()
-    } else if (this.loginForm.password === '') {
-      this.$refs.password.focus()
-    }
-  },
-  destroyed() {
-    // window.removeEventListener('storage', this.afterQRScan)
-  },
-  methods: {
-    checkCapslock({ shiftKey, key } = {}) {
-      if (key && key.length === 1) {
-        if (shiftKey && (key >= 'a' && key <= 'z') || !shiftKey && (key >= 'A' && key <= 'Z')) {
-          this.capsTooltip = true
-        } else {
-          this.capsTooltip = false
-        }
-      }
-      if (key === 'CapsLock' && this.capsTooltip === true) {
-        this.capsTooltip = false
-      }
-    },
-    showPwd() {
-      if (this.passwordType === 'password') {
-        this.passwordType = ''
-      } else {
-        this.passwordType = 'password'
-      }
-      this.$nextTick(() => {
-        this.$refs.password.focus()
-      })
-    },
-    handleLogin() {
-      this.$refs.loginForm.validate(valid => {
-        if (valid) {
-          this.loading = true
-          this.$store.dispatch('user/login', this.loginForm)
-            .then(() => {
-              this.$router.push({ path: this.redirect || '/', query: this.otherQuery })
-              this.loading = false
-            })
-            .catch(() => {
-              this.loading = false
-            })
-        } else {
-          console.log('error submit!!')
-          return false
-        }
-      })
-    },
-    getOtherQuery(query) {
-      return Object.keys(query).reduce((acc, cur) => {
-        if (cur !== 'redirect') {
-          acc[cur] = query[cur]
-        }
-        return acc
-      }, {})
-    }
-    // afterQRScan() {
-    //   if (e.key === 'x-admin-oauth-code') {
-    //     const code = getQueryObject(e.newValue)
-    //     const codeMap = {
-    //       wechat: 'code',
-    //       tencent: 'code'
-    //     }
-    //     const type = codeMap[this.auth_type]
-    //     const codeName = code[type]
-    //     if (codeName) {
-    //       this.$store.dispatch('LoginByThirdparty', codeName).then(() => {
-    //         this.$router.push({ path: this.redirect || '/' })
-    //       })
-    //     } else {
-    //       alert('第三方登录失败')
-    //     }
-    //   }
-    // }
+  }
+  if (key === 'CapsLock' && capsTooltip.value) {
+    capsTooltip.value = false
+  }
+}
+
+function showPwd() {
+  passwordType.value = passwordType.value === 'password' ? 'text' : 'password'
+  nextTick(() => {
+    passwordInputRef.value?.focus()
+  })
+}
+
+async function handleLogin() {
+  if (!loginFormRef.value) return
+  const valid = await loginFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  loading.value = true
+  try {
+    await userStore.login({
+      username: loginForm.username,
+      password: loginForm.password,
+      rememberMe: loginForm.rememberMe
+    })
+    const safePath = sanitizeRedirect(redirect.value)
+    await router.push({ path: safePath, query: otherQuery.value })
+  } finally {
+    loading.value = false
   }
 }
 </script>
 
 <style lang="scss">
-/* 修复input 背景不协调 和光标变色 */
-/* Detail see https://github.com/PanJiaChen/vue-element-admin/pull/927 */
-
-$bg:#283443;
-$light_gray:#fff;
+$bg: #283443;
+$light_gray: #fff;
 $cursor: #fff;
 
-@supports (-webkit-mask: none) and (not (cater-color: $cursor)) {
-  .login-container .el-input input {
-    color: $cursor;
-  }
-}
-
-/* reset element-ui css */
 .login-container {
   .el-input {
     display: inline-block;
     height: 47px;
     width: 85%;
 
+    .el-input__wrapper {
+      background: transparent;
+      box-shadow: none !important;
+      padding: 0 5px 0 15px;
+      height: 47px;
+      width: 100%;
+    }
+
     input {
       background: transparent;
-      border: 0px;
-      -webkit-appearance: none;
-      border-radius: 0px;
-      padding: 12px 5px 12px 15px;
+      border: 0;
+      border-radius: 0;
       color: $light_gray;
       height: 47px;
       caret-color: $cursor;
 
       &:-webkit-autofill {
-        box-shadow: 0 0 0px 1000px $bg inset !important;
+        box-shadow: 0 0 0 1000px $bg inset !important;
         -webkit-text-fill-color: $cursor !important;
       }
     }
@@ -237,13 +217,20 @@ $cursor: #fff;
     border-radius: 5px;
     color: #454545;
   }
+
+  .remember-row {
+    margin-bottom: 18px;
+    .el-checkbox__label {
+      color: #bfcbd9;
+    }
+  }
 }
 </style>
 
 <style lang="scss" scoped>
-$bg:#2d3a4b;
-$dark_gray:#889aa4;
-$light_gray:#eee;
+$bg: #2d3a4b;
+$dark_gray: #889aa4;
+$light_gray: #eee;
 
 .login-container {
   min-height: 100%;
@@ -260,18 +247,6 @@ $light_gray:#eee;
     overflow: hidden;
   }
 
-  .tips {
-    font-size: 14px;
-    color: #fff;
-    margin-bottom: 10px;
-
-    span {
-      &:first-of-type {
-        margin-right: 16px;
-      }
-    }
-  }
-
   .svg-container {
     padding: 6px 5px 6px 15px;
     color: $dark_gray;
@@ -286,7 +261,7 @@ $light_gray:#eee;
     .title {
       font-size: 26px;
       color: $light_gray;
-      margin: 0px auto 40px auto;
+      margin: 0 auto 40px auto;
       text-align: center;
       font-weight: bold;
     }
@@ -294,24 +269,12 @@ $light_gray:#eee;
 
   .show-pwd {
     position: absolute;
-    right: 10px;
-    top: 7px;
+    right: 12px;
+    top: 12px;
     font-size: 16px;
     color: $dark_gray;
     cursor: pointer;
     user-select: none;
-  }
-
-  .thirdparty-button {
-    position: absolute;
-    right: 0;
-    bottom: 6px;
-  }
-
-  @media only screen and (max-width: 470px) {
-    .thirdparty-button {
-      display: none;
-    }
   }
 }
 </style>

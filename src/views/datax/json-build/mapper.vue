@@ -1,24 +1,32 @@
 <template>
   <div class="app-container">
-    <FieldMapper ref="mapper" />
+    <FieldMapper ref="mapperRef" />
   </div>
 </template>
-<script>
-import FieldMapper from './components/fieldMapper'
-export default {
-  name: 'Mapper',
-  components: { FieldMapper },
-  methods: {
-    sendColumns(fromColumnsList, toColumnsList) {
-      this.$refs.mapper.fromColumnsList = fromColumnsList
-      this.$refs.mapper.toColumnsList = toColumnsList
-    },
-    getLColumns() {
-      return this.$refs.mapper.getLColumns()
-    },
-    getRColumns() {
-      return this.$refs.mapper.getRColumns()
-    }
-  }
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import FieldMapper from './components/fieldMapper.vue'
+
+defineOptions({ name: 'Mapper' })
+
+const mapperRef = ref<InstanceType<typeof FieldMapper> | null>(null)
+
+function sendColumns(fromColumnsList: string[], toColumnsList: string[]) {
+  mapperRef.value?.setColumns(fromColumnsList, toColumnsList)
 }
+
+function getLColumns(): string[] {
+  return mapperRef.value?.getLColumns() ?? []
+}
+
+function getRColumns(): string[] {
+  return mapperRef.value?.getRColumns() ?? []
+}
+
+defineExpose({
+  sendColumns,
+  getLColumns,
+  getRColumns
+})
 </script>

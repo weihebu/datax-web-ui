@@ -1,29 +1,13 @@
-<script>
-export default {
-  name: 'MenuItem',
-  functional: true,
-  props: {
-    icon: {
-      type: String,
-      default: ''
-    },
-    title: {
-      type: String,
-      default: ''
-    }
-  },
-  render(h, context) {
-    const { icon, title } = context.props
-    const vnodes = []
+<template>
+  <svg-icon v-if="icon" :icon-class="icon" />
+  <span v-if="title">{{ title }}</span>
+</template>
 
-    if (icon) {
-      vnodes.push(<svg-icon icon-class={icon}/>)
-    }
+<script setup lang="ts">
+defineOptions({ name: 'MenuItem' })
 
-    if (title) {
-      vnodes.push(<span slot='title'>{(title)}</span>)
-    }
-    return vnodes
-  }
-}
+defineProps<{
+  icon?: string
+  title?: string
+}>()
 </script>

@@ -1,70 +1,41 @@
 <template>
-  <div class="powershell-editor">
-    <textarea ref="textarea" />
-  </div>
+  <CodeEditor
+    ref="editorRef"
+    :model-value="modelValue"
+    language="powershell"
+    :readonly="readonly"
+    @update:model-value="emit('update:modelValue', $event)"
+    @change="emit('change', $event)"
+  />
 </template>
 
-<script>
-import CodeMirror from 'codemirror'
-import 'codemirror/addon/lint/lint.css'
-import 'codemirror/lib/codemirror.css'
-import 'codemirror/theme/rubyblue.css'
-import 'codemirror/mode/javascript/javascript'
-import 'codemirror/addon/lint/lint'
-require('codemirror/mode/powershell/powershell.js')
+<script setup lang="ts">
+import { ref } from 'vue'
+import CodeEditor from '@/components/CodeEditor/index.vue'
 
-export default {
-  name: 'PowershellEditor',
-  props: ['value'],
-  data() {
-    return {
-      powershellEditor: false
-    }
-  },
-  watch: {
-    value(value) {
-      const editorValue = this.powershellEditor.getValue()
-      if (value !== editorValue) {
-        this.powershellEditor.setValue(this.value)
-      }
-    }
-  },
-  mounted() {
-    this.powershellEditor = CodeMirror.fromTextArea(this.$refs.textarea, {
-      lineNumbers: true,
-      mode: 'powershell',
-      gutters: ['CodeMirror-lint-markers'],
-      theme: 'rubyblue',
-      lint: true
-    })
+defineOptions({ name: 'PowershellEditor' })
 
-    this.powershellEditor.setValue(this.value ? this.value : '')
-    this.powershellEditor.on('change', cm => {
-      this.$emit('changed', cm.getValue())
-      this.$emit('input', cm.getValue())
-    })
-  },
-  methods: {
-    getValue() {
-      return this.powershellEditor.getValue()
-    }
+withDefaults(
+  defineProps<{
+    modelValue?: string
+    readonly?: boolean
+  }>(),
+  {
+    modelValue: '',
+    readonly: false
   }
-}
-</script>
+)
 
-<style scoped>
-.powershell-editor{
-  height: 100%;
-  position: relative;
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: string): void
+  (e: 'change', value: string): void
+}>()
+
+const editorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
+
+function getValue(): string {
+  return editorRef.value?.getValue() ?? ''
 }
-.powershell-editor >>> .CodeMirror {
-  height: auto;
-  min-height: 300px;
-}
-.powershell-editor >>> .CodeMirror-scroll{
-  min-height: 300px;
-}
-.powershell-editor >>> .cm-s-rubyblue span.cm-string {
-  color: #F08047;
-}
-</style>
+
+defineExpose({ getValue })
+</script>

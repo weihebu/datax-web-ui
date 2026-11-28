@@ -1,38 +1,26 @@
 <template>
   <div class="app-container">
-    <TableWriter ref="tablewriter" @selectDataSource="showDataSource" />
+    <TableWriter ref="tableWriterRef" />
   </div>
 </template>
 
-<script>
-import TableWriter from './writer/tableWriter'
+<script setup lang="ts">
+import { ref } from 'vue'
+import TableWriter, { type BatchWriterForm } from './writer/tableWriter.vue'
 
-export default {
-  name: 'Writer',
-  components: { TableWriter },
-  data() {
-    return {
-      dataSource: ''
+defineOptions({ name: 'BatchWriter' })
+
+const tableWriterRef = ref<InstanceType<typeof TableWriter> | null>(null)
+
+function getData(): BatchWriterForm {
+  return (
+    tableWriterRef.value?.getData() ?? {
+      datasourceId: undefined,
+      tables: [],
+      tableSchema: ''
     }
-  },
-  methods: {
-    getData() {
-      return this.$refs.tablewriter.getData()
-    },
-    getTableName() {
-      return this.$refs.tablewriter.getTableName()
-    },
-    getReaderData() {
-      return this.$parent.getReaderData()
-    },
-    showDataSource(data) {
-      this.dataSource = data
-      this.getData()
-    },
-    sendTableNameAndColumns(fromTableName, fromColumnList) {
-      this.$refs.hivewriter.fromTableName = fromTableName
-      this.$refs.hivewriter.fromColumnList = fromColumnList
-    }
-  }
+  )
 }
+
+defineExpose({ getData })
 </script>

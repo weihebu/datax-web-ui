@@ -1,36 +1,26 @@
-
 <template>
-  <!-- eslint-disable vue/require-component-is -->
-  <component v-bind="linkProps(to)">
+  <a
+    v-if="isExternalLink"
+    :href="to"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
     <slot />
-  </component>
+  </a>
+  <router-link v-else :to="to">
+    <slot />
+  </router-link>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed } from 'vue'
 import { isExternal } from '@/utils/validate'
 
-export default {
-  props: {
-    to: {
-      type: String,
-      required: true
-    }
-  },
-  methods: {
-    linkProps(url) {
-      if (isExternal(url)) {
-        return {
-          is: 'a',
-          href: url,
-          target: '_blank',
-          rel: 'noopener'
-        }
-      }
-      return {
-        is: 'router-link',
-        to: url
-      }
-    }
-  }
-}
+defineOptions({ name: 'AppLink' })
+
+const props = defineProps<{
+  to: string
+}>()
+
+const isExternalLink = computed(() => isExternal(props.to))
 </script>

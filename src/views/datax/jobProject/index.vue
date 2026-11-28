@@ -5,17 +5,18 @@
         v-model="listQuery.searchVal"
         clearable
         placeholder="项目名称"
-        style="width: 200px;"
+        style="width: 200px"
         class="filter-item"
-        @keyup.enter.native="handleFilter"
+        @keyup.enter="fetchData"
       />
-      <el-button v-waves class="filter-item" type="primary" icon="el-icon-search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
         搜索
       </el-button>
-      <el-button class="filter-item" style="margin-left: 10px;" type="primary" icon="el-icon-edit" @click="handleCreate">
+      <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
         添加
       </el-button>
     </div>
+
     <el-table
       v-loading="listLoading"
       :data="list"
@@ -25,204 +26,170 @@
       highlight-current-row
     >
       <el-table-column align="center" label="序号" width="95">
-        <template slot-scope="scope">{{ scope.$index+1 }}</template>
+        <template #default="scope">{{ scope.$index + 1 }}</template>
       </el-table-column>
       <el-table-column label="项目名称" align="center">
-        <template slot-scope="scope">{{ scope.row.name }}</template>
+        <template #default="{ row }">{{ row.name }}</template>
       </el-table-column>
       <el-table-column label="项目描述" align="center">
-        <template slot-scope="scope">{{ scope.row.description }}</template>
+        <template #default="{ row }">{{ row.description }}</template>
       </el-table-column>
       <el-table-column label="所属用户" width="200" align="center">
-        <template slot-scope="scope">{{ scope.row.userName }}
-        </template>
+        <template #default="{ row }">{{ row.userName }}</template>
       </el-table-column>
       <el-table-column label="创建时间" width="200" align="center">
-        <template slot-scope="scope">{{ scope.row.createTime }}</template>
+        <template #default="{ row }">{{ row.createTime }}</template>
       </el-table-column>
       <el-table-column label="操作" align="center" width="230" class-name="small-padding fixed-width">
-        <template slot-scope="{row}">
-          <el-button type="primary" size="mini" @click="handleUpdate(row)">
-            编辑
-          </el-button>
-          <el-button v-if="row.status!=='deleted'" size="mini" type="danger" @click="handleDelete(row)">
-            删除
-          </el-button>
+        <template #default="{ row }">
+          <el-button type="primary" size="small" @click="handleUpdate(row as JobProject)">编辑</el-button>
+          <el-button size="small" type="danger" @click="handleDelete(row as JobProject)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <pagination
-      v-show="total>0"
+
+    <Pagination
+      v-show="total > 0"
       :total="total"
-      :page.sync="listQuery.pageNo"
-      :limit.sync="listQuery.pageSize"
+      v-model:page="listQuery.pageNo"
+      v-model:limit="listQuery.pageSize"
       @pagination="fetchData"
     />
 
-    <el-dialog :title="textMap[dialogStatus]" :visible.sync="dialogFormVisible" width="800px">
-      <el-form ref="dataForm" :rules="rules" :model="temp" label-position="left" label-width="100px">
+    <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="600px">
+      <el-form ref="dataFormRef" :rules="rules" :model="temp" label-position="left" label-width="100px">
         <el-form-item label="项目名称" prop="name">
-          <el-input v-model="temp.name" placeholder="项目名称" style="width: 40%" />
+          <el-input v-model="temp.name" placeholder="项目名称" style="width: 80%" />
         </el-form-item>
         <el-form-item label="项目描述" prop="description">
-          <el-input v-model="temp.description" placeholder="项目描述" style="width: 40%" />
+          <el-input v-model="temp.description" placeholder="项目描述" style="width: 80%" />
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" @click="dialogStatus==='create'?createData():updateData()">
-          确认
-        </el-button>
-      </div>
-    </el-dialog>
-    <el-dialog :visible.sync="dialogPluginVisible" title="Reading statistics">
-      <el-table :data="pluginData" border fit highlight-current-row style="width: 100%">
-        <el-table-column prop="key" label="Channel" />
-        <el-table-column prop="pv" label="Pv" />
-      </el-table>
-      <span slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="dialogPvVisible = false">Confirm</el-button>
-      </span>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogFormVisible = false">取消</el-button>
+          <el-button type="primary" @click="dialogStatus === 'create' ? createData() : updateData()">
+            确认
+          </el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { nextTick, onMounted, reactive, ref } from 'vue'
+import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { Edit, Search } from '@element-plus/icons-vue'
 import * as jobProjectApi from '@/api/datax-job-project'
-import waves from '@/directive/waves'
-import Pagination from '@/components/Pagination'
+import Pagination from '@/components/Pagination/index.vue'
+import type { JobProject } from '@/types/datax'
 
-export default {
-  name: 'JobProject',
-  components: { Pagination },
-  directives: { waves },
-  filters: {
-    statusFilter(status) {
-      const statusMap = {
-        published: 'success',
-        draft: 'gray',
-        deleted: 'danger'
-      }
-      return statusMap[status]
-    }
-  },
-  data() {
-    return {
-      list: null,
-      listLoading: true,
-      total: 0,
-      listQuery: {
-        pageNo: 1,
-        pageSize: 10,
-        searchVal: ''
-      },
-      pluginTypeOptions: ['reader', 'writer'],
-      dialogPluginVisible: false,
-      pluginData: [],
-      dialogFormVisible: false,
-      dialogStatus: '',
-      textMap: {
-        update: 'Edit',
-        create: 'Create'
-      },
-      rules: {
-        name: [{ required: true, message: 'this is required', trigger: 'blur' }],
-        description: [{ required: true, message: 'this is required', trigger: 'blur' }]
-      },
-      temp: {
-        id: undefined,
-        name: '',
-        description: ''
-      },
-      visible: true
-    }
-  },
-  created() {
-    this.fetchData()
-  },
-  methods: {
-    fetchData() {
-      this.listLoading = true
-      jobProjectApi.list(this.listQuery).then(response => {
-        const { records } = response
-        const { total } = response
-        this.total = total
-        this.list = records
-        this.listLoading = false
-      })
-    },
-    resetTemp() {
-      this.temp = {
-        id: undefined,
-        name: '',
-        description: ''
-      }
-    },
-    handleCreate() {
-      this.resetTemp()
-      this.dialogStatus = 'create'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    createData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          jobProjectApi.created(this.temp).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Created Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handleUpdate(row) {
-      this.temp = Object.assign({}, row) // copy obj
-      this.dialogStatus = 'update'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    updateData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          const tempData = Object.assign({}, this.temp)
-          jobProjectApi.updated(tempData).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Update Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handleDelete(row) {
-      console.log('删除')
-      const idList = []
-      idList.push(row.id)
-      jobProjectApi.deleted({ idList: row.id }).then(response => {
-        this.fetchData()
-        this.$notify({
-          title: 'Success',
-          message: 'Delete Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
-    }
+defineOptions({ name: 'JobProject' })
+
+const dataFormRef = ref<FormInstance | null>(null)
+const list = ref<JobProject[]>([])
+const listLoading = ref(true)
+const total = ref(0)
+
+const listQuery = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  searchVal: ''
+})
+
+const dialogFormVisible = ref(false)
+const dialogStatus = ref<'create' | 'update'>('create')
+const textMap: Record<'create' | 'update', string> = {
+  update: '编辑项目',
+  create: '创建项目'
+}
+
+const rules: FormRules = {
+  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
+  description: [{ required: true, message: '请输入项目描述', trigger: 'blur' }]
+}
+
+function createEmptyTemp(): JobProject {
+  return {
+    id: undefined,
+    name: '',
+    description: ''
   }
 }
+
+const temp = reactive<JobProject>(createEmptyTemp())
+
+async function fetchData() {
+  listLoading.value = true
+  try {
+    const response = await jobProjectApi.list(listQuery)
+    total.value = response?.total ?? 0
+    list.value = response?.records ?? []
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function resetTemp() {
+  Object.assign(temp, createEmptyTemp())
+}
+
+function handleCreate() {
+  resetTemp()
+  dialogStatus.value = 'create'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function createData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await jobProjectApi.created({ ...temp })
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '创建成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+function handleUpdate(row: JobProject) {
+  Object.assign(temp, { id: row.id, name: row.name, description: row.description })
+  dialogStatus.value = 'update'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function updateData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await jobProjectApi.updated({ ...temp })
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '更新成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+async function handleDelete(row: JobProject) {
+  if (row.id === undefined) return
+  await jobProjectApi.deleted({ idList: row.id })
+  await fetchData()
+  ElNotification({
+    title: '成功',
+    message: '删除成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+onMounted(() => {
+  void fetchData()
+})
 </script>

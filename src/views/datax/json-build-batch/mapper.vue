@@ -1,24 +1,32 @@
 <template>
   <div class="app-container">
-    <TableMapper ref="mapper" />
+    <TableMapper ref="mapperRef" />
   </div>
 </template>
-<script>
-import TableMapper from './components/tableMapper'
-export default {
-  name: 'Mapper',
-  components: { TableMapper },
-  methods: {
-    sendTables(fromTablesList, toTablesList) {
-      this.$refs.mapper.fromTablesList = fromTablesList
-      this.$refs.mapper.toTablesList = toTablesList
-    },
-    getLTables() {
-      return this.$refs.mapper.getLTables()
-    },
-    getRTables() {
-      return this.$refs.mapper.getRTables()
-    }
-  }
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import TableMapper from './components/tableMapper.vue'
+
+defineOptions({ name: 'BatchMapper' })
+
+const mapperRef = ref<InstanceType<typeof TableMapper> | null>(null)
+
+function sendTables(fromTablesList: string[], toTablesList: string[]) {
+  mapperRef.value?.setTables(fromTablesList, toTablesList)
 }
+
+function getLTables(): string[] {
+  return mapperRef.value?.getLTables() ?? []
+}
+
+function getRTables(): string[] {
+  return mapperRef.value?.getRTables() ?? []
+}
+
+defineExpose({
+  sendTables,
+  getLTables,
+  getRTables
+})
 </script>

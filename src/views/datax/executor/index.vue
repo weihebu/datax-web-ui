@@ -1,10 +1,11 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-button class="filter-item" style="margin-left: 10px;" type="primary" icon="el-icon-edit" @click="handleCreate">
+      <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
         添加
       </el-button>
     </div>
+
     <el-table
       v-loading="listLoading"
       :data="list"
@@ -13,216 +14,204 @@
       fit
       highlight-current-row
     >
-      <el-table-column label="排序" width="50" align="center">
-        <template slot-scope="scope">{{ scope.row.order }}</template>
+      <el-table-column label="排序" width="70" align="center">
+        <template #default="{ row }">{{ row.order }}</template>
       </el-table-column>
-      <el-table-column label="名称" width="120" align="center" :show-overflow-tooltip="true">
-        <template slot-scope="scope">{{ scope.row.title }}</template>
+      <el-table-column label="名称" width="140" align="center" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.title }}</template>
       </el-table-column>
       <el-table-column label="分组标识" width="200" align="center">
-        <template slot-scope="scope">{{ scope.row.appName }}</template>
+        <template #default="{ row }">{{ row.appName }}</template>
       </el-table-column>
-      <el-table-column label="注册方式" width="110" align="center" :show-overflow-tooltip="true">
-        <template slot-scope="scope"> {{ addressTypes.find(t => t.value === scope.row.addressType).label }}</template>
+      <el-table-column label="注册方式" width="110" align="center" show-overflow-tooltip>
+        <template #default="{ row }">{{ getAddressTypeLabel(row.addressType) }}</template>
       </el-table-column>
-      <el-table-column label="在线机器" align="center" :show-overflow-tooltip="true">
-        <template slot-scope="scope">{{ scope.row.addressList }}</template>
+      <el-table-column label="在线机器" align="center" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.addressList }}</template>
       </el-table-column>
       <el-table-column label="操作" align="center" width="230" class-name="small-padding fixed-width">
-        <template slot-scope="{row}">
-          <el-button type="primary" size="mini" @click="handleUpdate(row)">
-            编辑
-          </el-button>
-          <el-button v-if="row.status!='deleted'" size="mini" type="danger" @click="handleDelete(row)">
-            删除
-          </el-button>
+        <template #default="{ row }">
+          <el-button type="primary" size="small" @click="handleUpdate(row as ExecutorGroup)">编辑</el-button>
+          <el-button size="small" type="danger" @click="handleDelete(row as ExecutorGroup)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <pagination v-show="total>0" :total="total" :page.sync="listQuery.current" :limit.sync="listQuery.size" @pagination="fetchData" />
 
-    <el-dialog :title="textMap[dialogStatus]" :visible.sync="dialogFormVisible">
-      <el-form ref="dataForm" :rules="rules" :model="temp" label-position="left" label-width="80px" style="width: 400px; margin-left:50px;">
+    <Pagination
+      v-show="total > 0"
+      :total="total"
+      v-model:page="listQuery.current"
+      v-model:limit="listQuery.size"
+      @pagination="fetchData"
+    />
+
+    <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="560px">
+      <el-form
+        ref="dataFormRef"
+        :rules="rules"
+        :model="temp"
+        label-position="left"
+        label-width="90px"
+        style="max-width: 440px; margin-left: 24px"
+      >
         <el-form-item label="AppName" prop="appName">
           <el-input v-model="temp.appName" placeholder="AppName" />
         </el-form-item>
         <el-form-item label="名称" prop="title">
           <el-input v-model="temp.title" placeholder="请输入执行器名称" />
         </el-form-item>
-        <el-form-item label="排序" prop="prop">
-          <el-input v-model="temp.order" placeholder="执行器序号" />
+        <el-form-item label="排序" prop="order">
+          <el-input-number v-model="temp.order" :min="0" placeholder="执行器序号" style="width: 100%" />
         </el-form-item>
         <el-form-item label="注册方式" prop="addressType">
           <el-radio-group v-model="temp.addressType">
-            <el-radio :label="0">自动注册</el-radio>
-            <el-radio :label="1">手动录入</el-radio>
+            <el-radio :value="0">自动注册</el-radio>
+            <el-radio :value="1">手动录入</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="机器地址" prop="addressList">
-          <el-input v-model="temp.addressList" :disabled="dialogStatus!=='create'" placeholder="多个以逗号分隔" />
+          <el-input
+            v-model="temp.addressList"
+            :disabled="temp.addressType === 0"
+            placeholder="多个以逗号分隔"
+          />
         </el-form-item>
       </el-form>
 
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" @click="dialogStatus==='create'?createData():updateData()">
-          确定
-        </el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogFormVisible = false">取消</el-button>
+          <el-button type="primary" @click="dialogStatus === 'create' ? createData() : updateData()">
+            确定
+          </el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
 
-<script>
-import * as executor from '@/api/datax-executor'
-import waves from '@/directive/waves' // waves directive
-import Pagination from '@/components/Pagination' // secondary package based on el-pagination
+<script setup lang="ts">
+import { nextTick, onMounted, reactive, ref } from 'vue'
+import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { Edit } from '@element-plus/icons-vue'
+import * as executorApi from '@/api/datax-executor'
+import Pagination from '@/components/Pagination/index.vue'
+import type { ExecutorGroup, SelectOption } from '@/types/datax'
 
-export default {
-  name: 'Executor',
-  components: { Pagination },
-  directives: { waves },
-  filters: {
-    statusFilter(status) {
-      const statusMap = {
-        published: 'success',
-        draft: 'gray',
-        deleted: 'danger'
-      }
-      return statusMap[status]
-    }
-  },
-  data() {
-    return {
-      list: null,
-      listLoading: true,
-      total: 0,
-      listQuery: {
-        current: 1,
-        size: 10,
-        name: undefined,
-        jobGroup: undefined
-      },
-      editJsonVisible: false,
-      pluginData: [],
-      dialogFormVisible: false,
-      dialogStatus: '',
-      textMap: {
-        update: 'Edit',
-        create: 'Create'
-      },
-      rules: {
-        appName: [{ required: true, message: 'appName is required', trigger: 'blur' }],
-        title: [{ required: true, message: 'title is required', trigger: 'blur' }],
-        order: [{ required: true, message: 'title is required', trigger: 'blur' }],
-        addressType: [{ required: true, message: 'title is required', trigger: 'change' }]
-      },
-      temp: {
-        id: undefined,
-        appName: undefined,
-        title: undefined,
-        order: undefined,
-        addressType: undefined,
-        addressList: undefined
-      },
-      addressTypes: [
-        { value: 0, label: '自动注册' },
-        { value: 1, label: '手动录入' }
-      ]
-    }
-  },
-  created() {
-    this.fetchData()
-  },
-  methods: {
-    fetchData() {
-      this.listLoading = true
-      executor.getList().then(response => {
-        const { content } = response
-        this.list = content
-        this.listLoading = false
-      })
-    },
-    resetTemp() {
-      this.temp = {
-        id: undefined,
-        appName: undefined,
-        title: undefined,
-        order: undefined,
-        addressType: undefined,
-        addressList: undefined
-      }
-    },
-    handleCreate() {
-      this.resetTemp()
-      this.dialogStatus = 'create'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    createData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          executor.created(this.temp).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Created Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handleUpdate(row) {
-      this.temp = Object.assign({}, row) // copy obj
-      this.dialogStatus = 'update'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    updateData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          const tempData = Object.assign({}, this.temp)
-          tempData.configJson = this.configJson
-          executor.updated(tempData).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Update Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handleDelete(row) {
-      executor.deleted(row.id).then(response => {
-        this.fetchData()
-        this.$notify({
-          title: 'Success',
-          message: 'Delete Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
-      // const index = this.list.indexOf(row)
-    },
-    handleFetchPv(id) {
-      executor.fetch(id).then(response => {
-        this.pluginData = response
-        this.dialogPvVisible = true
-      })
-    }
+defineOptions({ name: 'Executor' })
+
+const dataFormRef = ref<FormInstance | null>(null)
+const list = ref<ExecutorGroup[]>([])
+const listLoading = ref(true)
+const total = ref(0)
+
+const listQuery = reactive({
+  current: 1,
+  size: 10
+})
+
+const dialogFormVisible = ref(false)
+const dialogStatus = ref<'create' | 'update'>('create')
+const textMap: Record<'create' | 'update', string> = {
+  update: '编辑执行器',
+  create: '创建执行器'
+}
+
+const addressTypes: SelectOption<number>[] = [
+  { value: 0, label: '自动注册' },
+  { value: 1, label: '手动录入' }
+]
+
+const rules: FormRules = {
+  appName: [{ required: true, message: '请输入 AppName', trigger: 'blur' }],
+  title: [{ required: true, message: '请输入执行器名称', trigger: 'blur' }],
+  order: [{ required: true, message: '请输入排序号', trigger: 'blur' }],
+  addressType: [{ required: true, message: '请选择注册方式', trigger: 'change' }]
+}
+
+function createEmptyTemp(): ExecutorGroup {
+  return {
+    id: undefined,
+    appName: '',
+    title: '',
+    order: 1,
+    addressType: 0,
+    addressList: ''
   }
 }
+
+const temp = reactive<ExecutorGroup>(createEmptyTemp())
+
+function getAddressTypeLabel(val: number): string {
+  return addressTypes.find((t) => t.value === val)?.label ?? '-'
+}
+
+async function fetchData() {
+  listLoading.value = true
+  try {
+    const response = await executorApi.getList()
+    list.value = response?.content ?? []
+    total.value = list.value.length
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function handleCreate() {
+  Object.assign(temp, createEmptyTemp())
+  dialogStatus.value = 'create'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function createData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await executorApi.created({ ...temp })
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '创建成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+function handleUpdate(row: ExecutorGroup) {
+  Object.assign(temp, createEmptyTemp(), row)
+  dialogStatus.value = 'update'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function updateData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await executorApi.updated({ ...temp })
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '更新成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+async function handleDelete(row: ExecutorGroup) {
+  if (row.id === undefined) return
+  await executorApi.deleted(row.id)
+  await fetchData()
+  ElNotification({
+    title: '成功',
+    message: '删除成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+onMounted(() => {
+  void fetchData()
+})
 </script>

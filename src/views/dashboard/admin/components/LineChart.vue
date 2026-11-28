@@ -1,135 +1,109 @@
 <template>
-  <div :class="className" :style="{height:height,width:width}" />
+  <div ref="chartElRef" :class="className" :style="{ height, width }" />
 </template>
 
-<script>
-import echarts from 'echarts'
-require('echarts/theme/macarons') // echarts theme
-import resize from './mixins/resize'
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import * as echarts from 'echarts'
+import { useChartResize } from '@/composables/useChartResize'
 
-export default {
-  mixins: [resize],
-  props: {
-    className: {
-      type: String,
-      default: 'chart'
-    },
-    width: {
-      type: String,
-      default: '100%'
-    },
-    height: {
-      type: String,
-      default: '350px'
-    },
-    autoResize: {
-      type: Boolean,
-      default: true
-    },
-    chartData: {
-      type: Object,
-      required: true
-    }
-  },
-  data() {
-    return {
-      chart: null
-    }
-  },
-  watch: {
-    chartData: {
-      deep: true,
-      handler(val) {
-        this.setOptions(val)
-      }
-    }
-  },
-  mounted() {
-    this.$nextTick(() => {
-      this.initChart()
-    })
-  },
-  beforeDestroy() {
-    if (!this.chart) {
-      return
-    }
-    this.chart.dispose()
-    this.chart = null
-  },
-  methods: {
-    initChart() {
-      this.chart = echarts.init(this.$el, 'macarons')
-      this.setOptions(this.chartData)
-    },
-    setOptions({ failData, successData, dayList } = {}) {
-      this.chart.setOption({
-        xAxis: {
-          data: dayList,
-          boundaryGap: false,
-          axisTick: {
-            show: false
-          }
-        },
-        grid: {
-          left: 10,
-          right: 10,
-          bottom: 20,
-          top: 30,
-          containLabel: true
-        },
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: {
-            type: 'cross'
-          },
-          padding: [5, 10]
-        },
-        yAxis: {
-          axisTick: {
-            show: false
-          }
-        },
-        legend: {
-          data: ['失败', '成功']
-        },
-        series: [{
-          name: '失败', itemStyle: {
-            normal: {
-              color: '#FF005A',
-              lineStyle: {
-                color: '#FF005A',
-                width: 2
-              }
-            }
-          },
-          smooth: true,
-          type: 'line',
-          data: failData,
-          animationDuration: 2800,
-          animationEasing: 'cubicInOut'
-        },
-        {
-          name: '成功',
-          smooth: true,
-          type: 'line',
-          itemStyle: {
-            normal: {
-              color: '#3888fa',
-              lineStyle: {
-                color: '#3888fa',
-                width: 2
-              },
-              areaStyle: {
-                color: '#f3f8ff'
-              }
-            }
-          },
-          data: successData,
-          animationDuration: 2800,
-          animationEasing: 'quadraticOut'
-        }]
-      })
-    }
-  }
+defineOptions({ name: 'LineChart' })
+
+export interface DashboardLineChartData {
+  failData: number[]
+  successData: number[]
+  dayList: string[]
 }
+
+const props = withDefaults(
+  defineProps<{
+    className?: string
+    width?: string
+    height?: string
+    chartData: DashboardLineChartData
+  }>(),
+  {
+    className: 'chart',
+    width: '100%',
+    height: '350px'
+  }
+)
+
+const chartElRef = ref<HTMLDivElement | null>(null)
+const chartInstance = shallowRef<echarts.ECharts | null>(null)
+
+useChartResize(chartInstance)
+
+function setOptions(data: DashboardLineChartData) {
+  if (!chartInstance.value) return
+  chartInstance.value.setOption({
+    xAxis: {
+      type: 'category',
+      data: data.dayList || [],
+      boundaryGap: false,
+      axisTick: { show: false }
+    },
+    grid: {
+      left: 16,
+      right: 16,
+      bottom: 20,
+      top: 36,
+      containLabel: true
+    },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross' },
+      padding: [5, 10]
+    },
+    yAxis: {
+      type: 'value',
+      axisTick: { show: false }
+    },
+    legend: {
+      data: ['失败', '成功']
+    },
+    series: [
+      {
+        name: '失败',
+        type: 'line',
+        smooth: true,
+        itemStyle: { color: '#FF005A' },
+        lineStyle: { color: '#FF005A', width: 2 },
+        data: data.failData || [],
+        animationDuration: 1800,
+        animationEasing: 'cubicInOut'
+      },
+      {
+        name: '成功',
+        type: 'line',
+        smooth: true,
+        itemStyle: { color: '#3888fa' },
+        lineStyle: { color: '#3888fa', width: 2 },
+        areaStyle: { color: '#f3f8ff' },
+        data: data.successData || [],
+        animationDuration: 1800,
+        animationEasing: 'quadraticOut'
+      }
+    ]
+  })
+}
+
+watch(
+  () => props.chartData,
+  (val) => {
+    setOptions(val)
+  },
+  { deep: true }
+)
+
+onMounted(() => {
+  if (!chartElRef.value) return
+  chartInstance.value = echarts.init(chartElRef.value)
+  setOptions(props.chartData)
+})
+
+onBeforeUnmount(() => {
+  chartInstance.value?.dispose()
+  chartInstance.value = null
+})
 </script>

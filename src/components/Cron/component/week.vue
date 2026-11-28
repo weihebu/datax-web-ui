@@ -1,157 +1,158 @@
-<template lang="html">
-  <div :val="value_">
-    <div>
-      <el-radio v-model="type" label="1" size="mini" border>每周</el-radio>
+<template>
+  <div class="cron-panel">
+    <div class="cron-row">
+      <el-radio v-model="type" value="1" size="small" border>每周</el-radio>
     </div>
-    <div>
-      <el-radio v-model="type" label="5" size="mini" border>不指定</el-radio>
+    <div class="cron-row">
+      <el-radio v-model="type" value="5" size="small" border>不指定</el-radio>
     </div>
-    <div>
-      <el-radio v-model="type" label="2" size="mini" border>周期</el-radio>
-      <span style="margin-left: 10px; margin-right: 5px;">从星期</span>
-      <el-input-number v-model="cycle.start" :min="1" :max="7" size="mini" style="width: 100px;" @change="type = '2'" />
-      <span style="margin-left: 5px; margin-right: 5px;">至星期</span>
-      <el-input-number v-model="cycle.end" :min="2" :max="7" size="mini" style="width: 100px;" @change="type = '2'" />
+    <div class="cron-row">
+      <el-radio v-model="type" value="2" size="small" border>周期</el-radio>
+      <span class="cron-text">从星期</span>
+      <el-input-number v-model="cycle.start" :min="1" :max="7" size="small" style="width: 100px" @change="type = '2'" />
+      <span class="cron-text">至星期</span>
+      <el-input-number v-model="cycle.end" :min="2" :max="7" size="small" style="width: 100px" @change="type = '2'" />
     </div>
-    <div>
-      <el-radio v-model="type" label="3" size="mini" border>循环</el-radio>
-      <span style="margin-left: 10px; margin-right: 5px;">从星期</span>
-      <el-input-number v-model="loop.start" :min="1" :max="7" size="mini" style="width: 100px;" @change="type = '3'" />
-      <span style="margin-left: 5px; margin-right: 5px;">开始，每</span>
-      <el-input-number v-model="loop.end" :min="1" :max="7" size="mini" style="width: 100px;" @change="type = '3'" />
-      天执行一次
+    <div class="cron-row">
+      <el-radio v-model="type" value="3" size="small" border>循环</el-radio>
+      <span class="cron-text">从星期</span>
+      <el-input-number v-model="loop.start" :min="1" :max="7" size="small" style="width: 100px" @change="type = '3'" />
+      <span class="cron-text">开始，每</span>
+      <el-input-number v-model="loop.end" :min="1" :max="7" size="small" style="width: 100px" @change="type = '3'" />
+      <span class="cron-text">天执行一次</span>
     </div>
-    <div>
-      <el-radio v-model="type" label="7" size="mini" border>指定周</el-radio>
-      <span style="margin-left: 10px; margin-right: 5px;">本月第</span>
-      <el-input-number v-model="week.start" :min="1" :max="4" size="mini" style="width: 100px;" @change="type = '7'" />
-      <span style="margin-left: 5px; margin-right: 5px;">周，星期</span>
-      <el-input-number v-model="week.end" :min="1" :max="7" size="mini" style="width: 100px;" @change="type = '7'" />
+    <div class="cron-row">
+      <el-radio v-model="type" value="7" size="small" border>指定周</el-radio>
+      <span class="cron-text">本月第</span>
+      <el-input-number v-model="week.start" :min="1" :max="4" size="small" style="width: 100px" @change="type = '7'" />
+      <span class="cron-text">周，星期</span>
+      <el-input-number v-model="week.end" :min="1" :max="7" size="small" style="width: 100px" @change="type = '7'" />
     </div>
-    <div>
-      <el-radio v-model="type" label="6" size="mini" border>本月最后一个</el-radio>
-      <span style="margin-left: 10px; margin-right: 5px;">星期</span>
-      <el-input-number v-model="last" :min="1" :max="7" size="mini" style="width: 100px;" @change="type = '6'" />
+    <div class="cron-row">
+      <el-radio v-model="type" value="6" size="small" border>本月最后一个</el-radio>
+      <span class="cron-text">星期</span>
+      <el-input-number v-model="last" :min="1" :max="7" size="small" style="width: 100px" @change="type = '6'" />
     </div>
-    <div>
-      <el-radio v-model="type" label="4" size="mini" border>指定</el-radio>
-      <el-checkbox-group v-model="appoint" style="margin-left: 50px;  line-height: 25px;">
-        <el-checkbox v-for="i in 7" :key="i" :label="i" @change="type = '4'" />
+    <div class="cron-row">
+      <el-radio v-model="type" value="4" size="small" border>指定</el-radio>
+      <el-checkbox-group v-model="appoint" class="cron-checkbox-grid" @change="type = '4'">
+        <el-checkbox v-for="n in values" :key="n" :value="n">{{ n }}</el-checkbox>
       </el-checkbox-group>
     </div>
   </div>
 </template>
 
-<script>
-export default {
-  props: {
-    value: {
-      type: String,
-      default: '*'
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+
+defineOptions({ name: 'CronWeek' })
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string
+  }>(),
+  {
+    modelValue: '?'
+  }
+)
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: string): void
+}>()
+
+const values = ['1', '2', '3', '4', '5', '6', '7']
+const type = ref('5')
+const cycle = reactive({ start: 1, end: 2 })
+const loop = reactive({ start: 1, end: 1 })
+const week = reactive({ start: 1, end: 1 })
+const last = ref(1)
+const appoint = ref<string[]>([])
+
+const computedVal = computed(() => {
+  switch (type.value) {
+    case '1':
+      return '*'
+    case '2':
+      return `${cycle.start}-${cycle.end}`
+    case '3':
+      return `${loop.start}/${loop.end}`
+    case '4':
+      return appoint.value.length > 0 ? appoint.value.join(',') : '?'
+    case '6':
+      return `${last.value}L`
+    case '7':
+      return `${week.start}#${week.end}`
+    default:
+      return '?'
+  }
+})
+
+function parseValue(val?: string) {
+  if (!val) return
+  if (val === '?') {
+    type.value = '5'
+  } else if (val.includes('-')) {
+    const [s, e] = val.split('-')
+    if (s !== undefined && e !== undefined) {
+      type.value = '2'
+      cycle.start = Number(s) || 1
+      cycle.end = Number(e) || 2
     }
-  },
-  data() {
-    return {
-      type: '1', // 类型
-      cycle: { // 周期
-        start: 0,
-        end: 0
-      },
-      loop: { // 循环
-        start: 0,
-        end: 0
-      },
-      week: { // 指定周
-        start: 0,
-        end: 0
-      },
-      work: 0,
-      last: 0,
-      appoint: [] // 指定
+  } else if (val.includes('/')) {
+    const [s, e] = val.split('/')
+    if (s !== undefined && e !== undefined) {
+      type.value = '3'
+      loop.start = Number(s) || 1
+      loop.end = Number(e) || 1
     }
-  },
-  computed: {
-    value_() {
-      const result = []
-      switch (this.type) {
-        case '1': // 每秒
-          result.push('*')
-          break
-        case '2': // 年期
-          result.push(`${this.cycle.start}-${this.cycle.end}`)
-          break
-        case '3': // 循环
-          result.push(`${this.loop.start}/${this.loop.end}`)
-          break
-        case '4': // 指定
-          result.push(this.appoint.join(','))
-          break
-        case '6': // 最后
-          result.push(`${this.last === 0 ? '' : this.last}L`)
-          break
-        case '7': // 指定周
-          result.push(`${this.week.start}#${this.week.end}`)
-          break
-        default: // 不指定
-          result.push('?')
-          break
-      }
-      this.$emit('input', result.join(''))
-      return result.join('')
+  } else if (val.includes('*')) {
+    type.value = '1'
+  } else if (val.includes('L')) {
+    type.value = '6'
+    last.value = Number(val.replace('L', '')) || 1
+  } else if (val.includes('#')) {
+    const [s, e] = val.split('#')
+    if (s !== undefined && e !== undefined) {
+      type.value = '7'
+      week.start = Number(s) || 1
+      week.end = Number(e) || 1
     }
-  },
-  watch: {
-    'value'(a, b) {
-      this.updateVal()
-    }
-  },
-  created() {
-    this.updateVal()
-  },
-  methods: {
-    updateVal() {
-      if (!this.value) {
-        return
-      }
-      if (this.value === '?') {
-        this.type = '5'
-      } else if (this.value.indexOf('-') !== -1) { // 2周期
-        if (this.value.split('-').length === 2) {
-          this.type = '2'
-          this.cycle.start = this.value.split('-')[0]
-          this.cycle.end = this.value.split('-')[1]
-        }
-      } else if (this.value.indexOf('/') !== -1) { // 3循环
-        if (this.value.split('/').length === 2) {
-          this.type = '3'
-          this.loop.start = this.value.split('/')[0]
-          this.loop.end = this.value.split('/')[1]
-        }
-      } else if (this.value.indexOf('*') !== -1) { // 1每
-        this.type = '1'
-      } else if (this.value.indexOf('L') !== -1) { // 6最后
-        this.type = '6'
-        this.last = this.value.replace('L', '')
-      } else if (this.value.indexOf('#') !== -1) { // 7指定周
-        if (this.value.split('#').length === 2) {
-          this.type = '7'
-          this.week.start = this.value.split('#')[0]
-          this.week.end = this.value.split('#')[1]
-        }
-      } else if (this.value.indexOf('W') !== -1) { // 8工作日
-        this.type = '8'
-        this.work = this.value.replace('W', '')
-      } else { // *
-        this.type = '4'
-        this.appoint = this.value.split(',')
-      }
-    }
+  } else {
+    type.value = '4'
+    appoint.value = val
+      .split(',')
+      .map((item) => String(Number(item)))
+      .filter((item) => values.includes(item))
   }
 }
+
+watch(
+  () => props.modelValue,
+  (val) => {
+    if (val !== computedVal.value) parseValue(val)
+  },
+  { immediate: true }
+)
+
+watch(computedVal, (val) => {
+  if (val !== props.modelValue) emit('update:modelValue', val)
+})
 </script>
 
-<style lang="css">
-.el-checkbox+.el-checkbox {
-    margin-left: 10px;
+<style scoped>
+.cron-row {
+  margin-bottom: 10px;
+}
+
+.cron-text {
+  margin: 0 6px;
+}
+
+.cron-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(46px, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+  padding-left: 12px;
 }
 </style>

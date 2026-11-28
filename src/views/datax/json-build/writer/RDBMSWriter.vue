@@ -1,31 +1,18 @@
 <template>
   <div>
-    <el-form label-position="right" label-width="150px" :model="writerForm" :rules="rules">
+    <el-form label-position="right" label-width="140px" :model="writerForm" :rules="rules">
       <el-form-item label="数据库源：" prop="datasourceId">
-        <el-select
-          v-model="writerForm.datasourceId"
-          filterable
-          style="width: 300px;"
-          @change="wDsChange"
-        >
-          <el-option
-            v-for="item in wDsList"
-            :key="item.id"
-            :label="item.datasourceName"
-            :value="item.id"
-          />
+        <el-select v-model="writerForm.datasourceId" filterable style="width: 300px" @change="wDsChange">
+          <el-option v-for="item in wDsList" :key="item.id" :label="item.datasourceName" :value="item.id ?? 0" />
         </el-select>
       </el-form-item>
-      <el-form-item v-show="dataSource==='postgresql' || dataSource==='oracle' ||dataSource==='sqlserver'" label="Schema：" prop="tableSchema">
+
+      <el-form-item v-show="needsSchema" label="Schema：" prop="tableSchema">
         <el-select v-model="writerForm.tableSchema" filterable style="width: 300px" @change="schemaChange">
-          <el-option
-            v-for="item in schemaList"
-            :key="item"
-            :label="item"
-            :value="item"
-          />
+          <el-option v-for="item in schemaList" :key="item" :label="item" :value="item" />
         </el-select>
       </el-form-item>
+
       <el-form-item label="数据库表名：" prop="tableName">
         <el-select
           v-model="fromTableName"
@@ -36,197 +23,179 @@
           style="width: 300px"
           @change="wTbChange"
         >
-          <el-option
-            v-for="item in wTbList"
-            :key="item"
-            :label="item"
-            :value="item"
-          />
+          <el-option v-for="item in wTbList" :key="item" :label="item" :value="item" />
         </el-select>
-        <el-input v-show="writerForm.ifCreateTable" v-model="writerForm.tableName" style="width: 200px;" :placeholder="readerForm.tableName" />
-        <!--<el-input v-model="createTableName" style="width: 195px" />
-        <el-button type="primary" @click="createTable">新增</el-button>-->
+        <el-input
+          v-show="writerForm.ifCreateTable"
+          v-model="writerForm.tableName"
+          style="width: 220px; margin-left: 10px"
+          :placeholder="readerTablePlaceholder"
+        />
       </el-form-item>
-      <div style="margin: 5px 0;" />
+
       <el-form-item label="字段：">
-        <el-checkbox v-model="writerForm.checkAll" :indeterminate="writerForm.isIndeterminate" @change="wHandleCheckAllChange">全选</el-checkbox>
-        <div style="margin: 15px 0;" />
+        <el-checkbox v-model="checkAll" :indeterminate="isIndeterminate" @change="wHandleCheckAllChange">
+          全选
+        </el-checkbox>
+        <div style="margin: 12px 0" />
         <el-checkbox-group v-model="writerForm.columns" @change="wHandleCheckedChange">
-          <el-checkbox v-for="c in fromColumnList" :key="c" :label="c">{{ c }}</el-checkbox>
+          <el-checkbox v-for="c in fromColumnList" :key="c" :value="c">{{ c }}</el-checkbox>
         </el-checkbox-group>
       </el-form-item>
+
       <el-form-item label="前置sql语句：">
-        <el-input v-model="writerForm.preSql" placeholder="前置sql在insert之前执行" type="textarea" style="width: 42%" />
+        <el-input v-model="writerForm.preSql" placeholder="前置sql在insert之前执行" type="textarea" style="width: 45%" />
       </el-form-item>
-      <el-form-item label="postSql">
-        <el-input v-model="writerForm.postSql" placeholder="多个用;分隔" type="textarea" style="width: 42%" />
+
+      <el-form-item label="postSql：">
+        <el-input v-model="writerForm.postSql" placeholder="多个用;分隔" type="textarea" style="width: 45%" />
       </el-form-item>
     </el-form>
   </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import type { CheckboxValueType, FormRules } from 'element-plus'
 import * as dsQueryApi from '@/api/metadata-query'
 import { list as jdbcDsList } from '@/api/datax-jdbcDatasource'
-import Bus from '../busWriter'
-export default {
-  name: 'RDBMSWriter',
-  data() {
-    return {
-      jdbcDsQuery: {
-        current: 1,
-        size: 200,
-        ascs: 'datasource_name'
-      },
-      wDsList: [],
-      schemaList: [],
-      fromTableName: '',
-      fromColumnList: [],
-      wTbList: [],
-      dataSource: '',
-      createTableName: '',
-      writerForm: {
-        datasourceId: undefined,
-        tableName: '',
-        columns: [],
-        checkAll: false,
-        isIndeterminate: true,
-        preSql: '',
-        postSql: '',
-        ifCreateTable: false,
-        tableSchema: ''
-      },
-      readerForm: this.getReaderData(),
-      rules: {
-        datasourceId: [{ required: true, message: 'this is required', trigger: 'change' }],
-        tableName: [{ required: true, message: 'this is required', trigger: 'change' }],
-        tableSchema: [{ required: true, message: 'this is required', trigger: 'change' }]
-      }
-    }
-  },
-  watch: {
-    'writerForm.datasourceId': function(oldVal, newVal) {
-      if (this.dataSource === 'postgresql' || this.dataSource === 'oracle' || this.dataSource === 'sqlserver') {
-        this.getSchema()
-      } else {
-        this.getTables('rdbmsWriter')
-      }
-    }
-  },
-  created() {
-    this.getJdbcDs()
-  },
-  methods: {
-    // 获取可用数据源
-    getJdbcDs() {
-      this.loading = true
-      jdbcDsList(this.jdbcDsQuery).then(response => {
-        const { records } = response
-        this.wDsList = records
-        this.loading = false
-      })
-    },
-    // 获取表名
-    getTables(type) {
-      if (type === 'rdbmsWriter') {
-        let obj = {}
-        if (this.dataSource === 'postgresql' || this.dataSource === 'oracle' || this.dataSource === 'sqlserver') {
-          obj = {
-            datasourceId: this.writerForm.datasourceId,
-            tableSchema: this.writerForm.tableSchema
-          }
-        } else {
-          obj = {
-            datasourceId: this.writerForm.datasourceId
-          }
-        }
-        // 组装
-        dsQueryApi.getTables(obj).then(response => {
-          this.wTbList = response
-        })
-      }
-    },
-    getSchema() {
-      const obj = {
-        datasourceId: this.writerForm.datasourceId
-      }
-      dsQueryApi.getTableSchema(obj).then(response => {
-        this.schemaList = response
-      })
-    },
-    // schema 切换
-    schemaChange(e) {
-      this.writerForm.tableSchema = e
-      // 获取可用表
-      this.getTables('rdbmsWriter')
-    },
-    wDsChange(e) {
-      // 清空
-      this.writerForm.tableName = ''
-      this.writerForm.datasourceId = e
-      this.wDsList.find((item) => {
-        if (item.id === e) {
-          this.dataSource = item.datasource
-        }
-      })
-      Bus.dataSourceId = e
-      this.$emit('selectDataSource', this.dataSource)
-    },
-    // 获取表字段
-    getColumns() {
-      const obj = {
-        datasourceId: this.writerForm.datasourceId,
-        tableName: this.writerForm.tableName
-      }
-      dsQueryApi.getColumns(obj).then(response => {
-        this.fromColumnList = response
-        this.writerForm.columns = response
-        this.writerForm.checkAll = true
-        this.writerForm.isIndeterminate = false
-      })
-    },
-    // 表切换
-    wTbChange(t) {
-      this.writerForm.tableName = t
-      this.fromColumnList = []
-      this.writerForm.columns = []
-      this.getColumns('writer')
-    },
-    wHandleCheckAllChange(val) {
-      this.writerForm.columns = val ? this.fromColumnList : []
-      this.writerForm.isIndeterminate = false
-    },
-    wHandleCheckedChange(value) {
-      const checkedCount = value.length
-      this.writerForm.checkAll = checkedCount === this.fromColumnList.length
-      this.writerForm.isIndeterminate = checkedCount > 0 && checkedCount < this.fromColumnList.length
-    },
-    getData() {
-      if (Bus.dataSourceId) {
-        this.writerForm.datasourceId = Bus.dataSourceId
-      }
-      return this.writerForm
-    },
-    getReaderData() {
-      return this.$parent.getReaderData()
-    },
-    getTableName() {
-      return this.fromTableName
-    },
-    createTable() {
-      const obj = {
-        datasourceId: this.writerForm.datasourceId,
-        tableName: this.createTableName
-      }
-      dsQueryApi.createTable(obj).then(response => {
-        this.$notify({
-          title: 'Success',
-          message: 'Create Table Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      }).catch(() => console.log('promise catch err'))
-    }
+import type { JdbcDatasource } from '@/types/datax'
+import { jsonBuildContextKey, type WriterFormData } from '../context'
+
+defineOptions({ name: 'RDBMSWriter' })
+
+const emit = defineEmits<{
+  (e: 'selectDataSource', datasource: string): void
+}>()
+
+const ctx = inject(jsonBuildContextKey)
+
+const wDsList = ref<JdbcDatasource[]>([])
+const schemaList = ref<string[]>([])
+const fromTableName = ref('')
+const fromColumnList = ref<string[]>([])
+const wTbList = ref<string[]>([])
+const dataSource = ref('')
+const checkAll = ref(false)
+const isIndeterminate = ref(false)
+
+const writerForm = reactive<WriterFormData>({
+  datasourceId: undefined,
+  tableName: '',
+  columns: [],
+  preSql: '',
+  postSql: '',
+  ifCreateTable: false,
+  tableSchema: ''
+})
+
+const needsSchema = computed(
+  () => dataSource.value === 'postgresql' || dataSource.value === 'oracle' || dataSource.value === 'sqlserver'
+)
+
+const readerTablePlaceholder = computed(() => ctx?.getReaderData().tableName || '目标表名')
+
+const rules: FormRules = {
+  datasourceId: [{ required: true, message: '请选择数据源', trigger: 'change' }],
+  tableName: [{ required: true, message: '请选择表名', trigger: 'change' }],
+  tableSchema: [{ required: true, message: '请选择Schema', trigger: 'change' }]
+}
+
+async function getJdbcDs() {
+  const response = await jdbcDsList({ current: 1, size: 200, ascs: 'datasource_name' })
+  wDsList.value = response?.records ?? []
+}
+
+async function getSchema() {
+  if (!writerForm.datasourceId) return
+  schemaList.value = (await dsQueryApi.getTableSchema({ datasourceId: writerForm.datasourceId })) ?? []
+}
+
+async function getTables() {
+  if (!writerForm.datasourceId) return
+  const params: Record<string, unknown> = needsSchema.value
+    ? { datasourceId: writerForm.datasourceId, tableSchema: writerForm.tableSchema }
+    : { datasourceId: writerForm.datasourceId }
+  wTbList.value = (await dsQueryApi.getTables(params)) ?? []
+}
+
+function schemaChange(val: string) {
+  writerForm.tableSchema = val
+  void getTables()
+}
+
+function wDsChange(id: number) {
+  writerForm.tableName = ''
+  fromTableName.value = ''
+  writerForm.datasourceId = id
+  const found = wDsList.value.find((item) => item.id === id)
+  dataSource.value = found?.datasource ?? ''
+  if (ctx) ctx.writerDatasourceId.value = id
+  emit('selectDataSource', dataSource.value)
+  if (needsSchema.value) {
+    void getSchema()
+  } else {
+    void getTables()
   }
 }
+
+async function wTbChange(tableName: string) {
+  writerForm.tableName = tableName
+  fromColumnList.value = []
+  writerForm.columns = []
+  if (!writerForm.datasourceId) return
+  const cols = await dsQueryApi.getColumns({
+    datasourceId: writerForm.datasourceId,
+    tableName: writerForm.tableName
+  })
+  fromColumnList.value = cols ?? []
+  writerForm.columns = [...fromColumnList.value]
+  checkAll.value = fromColumnList.value.length > 0
+  isIndeterminate.value = false
+}
+
+function wHandleCheckAllChange(val: CheckboxValueType) {
+  writerForm.columns = val ? [...fromColumnList.value] : []
+  isIndeterminate.value = false
+}
+
+function wHandleCheckedChange(value: CheckboxValueType[]) {
+  const checkedCount = value.length
+  checkAll.value = checkedCount > 0 && checkedCount === fromColumnList.value.length
+  isIndeterminate.value = checkedCount > 0 && checkedCount < fromColumnList.value.length
+}
+
+if (ctx) {
+  watch(ctx.writerDatasourceId, (id) => {
+    if (id && id !== writerForm.datasourceId) {
+      const found = wDsList.value.find((item) => item.id === id)
+      if (found && !['hive', 'hbase', 'mongodb'].includes(found.datasource)) {
+        writerForm.datasourceId = id
+        dataSource.value = found.datasource
+        if (needsSchema.value) {
+          void getSchema()
+        } else {
+          void getTables()
+        }
+      }
+    }
+  })
+}
+
+function getData(): WriterFormData {
+  if (ctx?.writerDatasourceId.value) {
+    writerForm.datasourceId = ctx.writerDatasourceId.value
+  }
+  return writerForm
+}
+
+function getTableName(): string {
+  return fromTableName.value
+}
+
+onMounted(() => {
+  void getJdbcDs()
+})
+
+defineExpose({ getData, getTableName })
 </script>

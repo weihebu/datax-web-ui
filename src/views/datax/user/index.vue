@@ -1,23 +1,22 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-input v-model="listQuery.username" placeholder="用户名" style="width: 200px;" class="filter-item" />
-      <el-button v-waves class="filter-item" type="primary" icon="el-icon-search" @click="fetchData">
+      <el-input
+        v-model="listQuery.username"
+        clearable
+        placeholder="用户名"
+        style="width: 200px"
+        class="filter-item"
+        @keyup.enter="fetchData"
+      />
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
         搜索
       </el-button>
-      <el-button
-        class="filter-item"
-        style="margin-left: 10px;"
-        type="primary"
-        icon="el-icon-edit"
-        @click="handleCreate"
-      >
+      <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
         添加
       </el-button>
-      <!-- <el-checkbox v-model="showReviewer" class="filter-item" style="margin-left:15px;" @change="tableKey=tableKey+1">
-        reviewer
-      </el-checkbox> -->
     </div>
+
     <el-table
       v-loading="listLoading"
       :data="list"
@@ -27,196 +26,215 @@
       highlight-current-row
     >
       <el-table-column align="center" label="序号" width="95">
-        <template slot-scope="scope">{{ scope.$index+1 }}</template>
+        <template #default="scope">{{ scope.$index + 1 }}</template>
       </el-table-column>
       <el-table-column label="用户名" align="center">
-        <template slot-scope="scope">{{ scope.row.username }}</template>
+        <template #default="{ row }">{{ row.username }}</template>
       </el-table-column>
       <el-table-column label="角色" align="center">
-        <template slot-scope="scope">
-          <span>{{ scope.row.role }}</span>
-        </template>
+        <template #default="{ row }">{{ row.role }}</template>
       </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="{row}">
-          <el-button type="primary" size="mini" @click="handleUpdate(row)">
-            编辑
-          </el-button>
-          <el-button v-if="row.status!=='deleted'" size="mini" type="danger" @click="handleDelete(row)">
-            删除
-          </el-button>
+      <el-table-column label="操作" align="center" width="230" class-name="small-padding fixed-width">
+        <template #default="{ row }">
+          <el-button type="primary" size="small" @click="handleUpdate(row as DataxUser)">编辑</el-button>
+          <el-button size="small" type="danger" @click="handleDelete(row as DataxUser)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <pagination
-      v-show="total>0"
+
+    <Pagination
+      v-show="total > 0"
       :total="total"
-      :page.sync="listQuery.current"
-      :limit.sync="listQuery.size"
+      v-model:page="listQuery.current"
+      v-model:limit="listQuery.size"
       @pagination="fetchData"
     />
 
-    <el-dialog :title="textMap[dialogStatus]" :visible.sync="dialogFormVisible">
+    <el-dialog :title="textMap[dialogStatus]" v-model="dialogFormVisible" width="520px">
       <el-form
-        ref="dataForm"
+        ref="dataFormRef"
         :rules="rules"
         :model="temp"
         label-position="right"
-        label-width="100px"
-        style="width: 400px; margin-left:50px;"
+        label-width="90px"
+        style="max-width: 400px; margin-left: 24px"
       >
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="temp.username" placeholder="用户名" />
+          <el-input v-model="temp.username" placeholder="用户名" autocomplete="off" />
         </el-form-item>
-        <el-form-item label="密  码" prop="password">
-          <el-input v-model="temp.password" placeholder="密码" />
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="temp.password"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            :placeholder="dialogStatus === 'create' ? '请输入密码（至少6位）' : '留空表示不修改密码'"
+          />
         </el-form-item>
         <el-form-item label="角色" prop="role">
-          <el-select v-model="temp.role" class="filter-item" placeholder="角色类型">
-            <el-option v-for="item in roles" :key="item.key" :label="item" :value="item" />
+          <el-select v-model="temp.role" placeholder="角色类型" style="width: 100%">
+            <el-option v-for="item in roles" :key="item" :label="item" :value="item" />
           </el-select>
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" @click="dialogStatus==='create'?createData():updateData()">
-          确定
-        </el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogFormVisible = false">取消</el-button>
+          <el-button type="primary" @click="dialogStatus === 'create' ? createData() : updateData()">
+            确定
+          </el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
 
-<script>
-import * as user from '@/api/datax-user'
-import waves from '@/directive/waves' // waves directive
-import Pagination from '@/components/Pagination' // secondary package based on el-pagination
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { Edit, Search } from '@element-plus/icons-vue'
+import * as userApi from '@/api/datax-user'
+import Pagination from '@/components/Pagination/index.vue'
+import type { DataxUser } from '@/types/datax'
 
-export default {
-  name: 'User',
-  components: { Pagination },
-  directives: { waves },
-  filters: {
-    statusFilter(status) {
-      const statusMap = {
-        published: 'success',
-        draft: 'gray',
-        deleted: 'danger'
-      }
-      return statusMap[status]
-    }
-  },
-  data() {
-    return {
-      list: null,
-      listLoading: true,
-      total: 0,
-      listQuery: {
-        current: 1,
-        size: 10,
-        username: undefined
-      },
-      roles: ['ROLE_USER', 'ROLE_ADMIN'],
-      dialogPluginVisible: false,
-      pluginData: [],
-      dialogFormVisible: false,
-      dialogStatus: '',
-      textMap: {
-        update: 'Edit',
-        create: 'Create'
-      },
-      rules: {
-        role: [{ required: true, message: 'role is required', trigger: 'change' }],
-        username: [{ required: true, message: 'username is required', trigger: 'blur' }],
-        password: [{ required: false, message: 'password is required', trigger: 'blur' }]
-      },
-      temp: {
-        id: undefined,
-        role: '',
-        username: '',
-        password: '',
-        permission: ''
-      },
-      resetTemp() {
-        this.temp = this.$options.data().temp
-      }
-    }
-  },
-  created() {
-    this.fetchData()
-  },
-  methods: {
-    fetchData() {
-      this.listLoading = true
-      user.getList(this.listQuery).then(response => {
-        const { content } = response
-        this.total = content.recordsTotal
-        this.list = content.data
-        this.listLoading = false
-      })
+defineOptions({ name: 'User' })
+
+const dataFormRef = ref<FormInstance | null>(null)
+const list = ref<DataxUser[]>([])
+const listLoading = ref(true)
+const total = ref(0)
+
+const listQuery = reactive({
+  current: 1,
+  size: 10,
+  username: ''
+})
+
+const roles = ['ROLE_USER', 'ROLE_ADMIN']
+const dialogFormVisible = ref(false)
+const dialogStatus = ref<'create' | 'update'>('create')
+const textMap: Record<'create' | 'update', string> = {
+  update: '编辑用户',
+  create: '创建用户'
+}
+
+const rules = computed<FormRules>(() => ({
+  role: [{ required: true, message: '请选择角色', trigger: 'change' }],
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [
+    {
+      required: dialogStatus.value === 'create',
+      message: '请输入密码',
+      trigger: 'blur'
     },
-    handleCreate() {
-      this.resetTemp()
-      this.dialogStatus = 'create'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    createData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          user.createUser(this.temp).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Created Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
+    {
+      validator: (_rule, value: string, callback) => {
+        if (value && value.length < 6) {
+          callback(new Error('密码长度不能少于 6 位'))
+        } else {
+          callback()
         }
-      })
-    },
-    handleUpdate(row) {
-      this.temp = Object.assign({}, row) // copy obj
-      this.dialogStatus = 'update'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    updateData() {
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          const tempData = Object.assign({}, this.temp)
-          user.updateUser(tempData).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Update Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handleDelete(row) {
-      user.deleteUser(row.id).then(response => {
-        this.fetchData()
-        this.$notify({
-          title: 'Success',
-          message: 'Delete Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
+      },
+      trigger: 'blur'
     }
+  ]
+}))
+
+function createEmptyTemp(): DataxUser {
+  return {
+    id: undefined,
+    role: '',
+    username: '',
+    password: ''
   }
 }
+
+const temp = reactive<DataxUser>(createEmptyTemp())
+
+async function fetchData() {
+  listLoading.value = true
+  try {
+    const response = await userApi.getList({
+      current: listQuery.current,
+      size: listQuery.size,
+      username: listQuery.username || undefined
+    })
+    total.value = response?.content?.recordsTotal ?? 0
+    list.value = response?.content?.data ?? []
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function handleCreate() {
+  Object.assign(temp, createEmptyTemp())
+  dialogStatus.value = 'create'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function createData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await userApi.createUser({ ...temp })
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '创建成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+function handleUpdate(row: DataxUser) {
+  // Never echo existing password/hash back into form inputs
+  Object.assign(temp, {
+    id: row.id,
+    username: row.username,
+    role: row.role,
+    password: ''
+  })
+  dialogStatus.value = 'update'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function updateData() {
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  const payload: DataxUser = {
+    id: temp.id,
+    username: temp.username,
+    role: temp.role
+  }
+  if (temp.password && temp.password.trim()) {
+    payload.password = temp.password
+  }
+  await userApi.updateUser(payload)
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({
+    title: '成功',
+    message: '更新成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+async function handleDelete(row: DataxUser) {
+  if (row.id === undefined) return
+  await userApi.deleteUser(row.id)
+  await fetchData()
+  ElNotification({
+    title: '成功',
+    message: '删除成功',
+    type: 'success',
+    duration: 2000
+  })
+}
+
+onMounted(() => {
+  void fetchData()
+})
 </script>

@@ -1,23 +1,21 @@
 <template>
   <div class="app-container">
     <div class="filter-container">
-      <el-input v-model="listQuery.jobDesc" placeholder="任务名称" style="width: 200px;" class="filter-item" />
-      <el-select v-model="projectIds" multiple placeholder="所属项目" class="filter-item">
-        <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id" />
+      <el-input v-model="listQuery.jobDesc" clearable placeholder="任务名称" style="width: 200px" class="filter-item" />
+      <el-select v-model="projectIds" multiple collapse-tags placeholder="所属项目" style="width: 220px" class="filter-item">
+        <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id ?? 0" />
       </el-select>
-      <el-select v-model="listQuery.glueType" placeholder="任务类型" style="width: 200px" class="filter-item">
+      <el-select v-model="listQuery.glueType" clearable placeholder="任务类型" style="width: 180px" class="filter-item">
         <el-option v-for="item in glueTypes" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button v-waves class="filter-item" type="primary" icon="el-icon-search" @click="fetchData">
+      <el-button v-waves class="filter-item" type="primary" :icon="Search" @click="fetchData">
         搜索
       </el-button>
-      <el-button class="filter-item" style="margin-left: 10px;" type="primary" icon="el-icon-edit" @click="handleCreate">
+      <el-button class="filter-item" type="primary" :icon="Edit" @click="handleCreate">
         添加
       </el-button>
-      <!-- <el-checkbox v-model="showReviewer" class="filter-item" style="margin-left:15px;" @change="tableKey=tableKey+1">
-        reviewer
-      </el-checkbox> -->
     </div>
+
     <el-table
       v-loading="listLoading"
       :data="list"
@@ -26,139 +24,141 @@
       fit
       highlight-current-row
       style="width: 100%"
-      size="medium"
     >
       <el-table-column align="center" label="ID" width="80">
-        <template slot-scope="scope">{{ scope.row.id }}</template>
+        <template #default="{ row }">{{ row.id }}</template>
       </el-table-column>
-      <el-table-column label="任务名称" align="center">
-        <template slot-scope="scope">{{ scope.row.jobDesc }}</template>
+      <el-table-column label="任务名称" align="center" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.jobDesc }}</template>
       </el-table-column>
       <el-table-column label="所属项目" align="center" width="120">
-        <template slot-scope="scope">{{ scope.row.projectName }}</template>
+        <template #default="{ row }">{{ row.projectName }}</template>
       </el-table-column>
-      <el-table-column label="Cron" align="center" width="120">
-        <template slot-scope="scope">
-          <span>{{ scope.row.jobCron }}</span>
-        </template>
+      <el-table-column label="Cron" align="center" width="140">
+        <template #default="{ row }">{{ row.jobCron }}</template>
       </el-table-column>
       <el-table-column label="路由策略" align="center" width="130">
-        <template slot-scope="scope"> {{ routeStrategies.find(t => t.value === scope.row.executorRouteStrategy).label }}</template>
+        <template #default="{ row }">{{ getRouteStrategyLabel(row.executorRouteStrategy) }}</template>
       </el-table-column>
       <el-table-column label="状态" align="center" width="150">
-        <template slot-scope="scope">
+        <template #default="{ row }">
           <el-switch
-            v-model="scope.row.triggerStatus"
-            active-color="#00A854"
+            v-model="row.triggerStatus"
+            style="--el-switch-on-color: #00a854; --el-switch-off-color: #f04134"
             active-text="启动"
             :active-value="1"
-            inactive-color="#F04134"
             inactive-text="停止"
             :inactive-value="0"
-            @change="changeSwitch(scope.row)"
+            @change="changeSwitch(row as JobInfo)"
           />
         </template>
       </el-table-column>
       <el-table-column label="注册节点" align="center" width="100">
-        <template slot-scope="scope">
-          <el-popover
-            placement="bottom"
-            width="500"
-            @show="loadById(scope.row)"
-          >
-            <el-table :data="registerNode">
-              <el-table-column width="150" property="title" label="执行器名称" />
-              <el-table-column width="150" property="appName" label="appName" />
-              <el-table-column width="150" property="registryList" label="机器地址" />
+        <template #default="{ row }">
+          <el-popover placement="bottom" :width="500" trigger="click" @show="loadById(row as JobInfo)">
+            <el-table :data="registerNode" size="small">
+              <el-table-column width="150" prop="title" label="执行器名称" />
+              <el-table-column width="150" prop="appName" label="appName" />
+              <el-table-column width="170" prop="registryList" label="机器地址" />
             </el-table>
-            <el-button slot="reference" size="small">查看</el-button>
+            <template #reference>
+              <el-button size="small">查看</el-button>
+            </template>
           </el-popover>
         </template>
       </el-table-column>
       <el-table-column label="下次触发时间" align="center" width="120">
-        <template slot-scope="scope">
-          <el-popover
-            placement="bottom"
-            width="300"
-            @show="nextTriggerTime(scope.row)"
-          >
-            <h5 v-html="triggerNextTimes" />
-            <el-button slot="reference" size="small">查看</el-button>
+        <template #default="{ row }">
+          <el-popover placement="bottom" :width="260" trigger="click" @show="fetchNextTriggerTime(row as JobInfo)">
+            <div class="trigger-time-list">
+              <div v-for="(item, idx) in triggerNextTimes" :key="idx">{{ item }}</div>
+              <span v-if="triggerNextTimes.length === 0">-</span>
+            </div>
+            <template #reference>
+              <el-button size="small">查看</el-button>
+            </template>
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column label="执行状态" align="center" width="80">
-        <template slot-scope="scope"> {{ statusList.find(t => t.value === scope.row.lastHandleCode).label }}</template>
+      <el-table-column label="执行状态" align="center" width="90">
+        <template #default="{ row }">{{ getStatusLabel(row.lastHandleCode) }}</template>
       </el-table-column>
-      <el-table-column label="操作" align="center" fixed="right">
-        <template slot-scope="{row}">
-          <!-- <el-dropdown type="primary" size="small"> -->
-          <!-- 操作 -->
+      <el-table-column label="操作" align="center" width="110" fixed="right">
+        <template #default="{ row }">
           <el-dropdown trigger="click">
             <span class="el-dropdown-link">
-              操作<i class="el-icon-arrow-down el-icon--right" />
+              操作<el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </span>
-            <el-dropdown-menu slot="dropdown">
-              <el-dropdown-item @click.native="handlerExecute(row)">执行一次</el-dropdown-item>
-              <el-dropdown-item @click.native="handlerViewLog(row)">查询日志</el-dropdown-item>
-              <el-dropdown-item divided @click.native="handlerUpdate(row)">编辑</el-dropdown-item>
-              <el-dropdown-item @click.native="handlerDelete(row)">删除</el-dropdown-item>
-            </el-dropdown-menu>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="handlerExecute(row as JobInfo)">执行一次</el-dropdown-item>
+                <el-dropdown-item @click="handlerViewLog(row as JobInfo)">查询日志</el-dropdown-item>
+                <el-dropdown-item divided @click="handlerUpdate(row as JobInfo)">编辑</el-dropdown-item>
+                <el-dropdown-item @click="handlerDelete(row as JobInfo)">删除</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
           </el-dropdown>
         </template>
       </el-table-column>
     </el-table>
-    <pagination v-show="total>0" :total="total" :page.sync="listQuery.current" :limit.sync="listQuery.size" @pagination="fetchData" />
 
-    <el-dialog :title="textMap[dialogStatus]" :visible.sync="dialogFormVisible" width="1000px" :before-close="handleClose">
-      <el-form ref="dataForm" :rules="rules" :model="temp" label-position="left" label-width="110px">
+    <Pagination
+      v-show="total > 0"
+      :total="total"
+      v-model:page="listQuery.current"
+      v-model:limit="listQuery.size"
+      @pagination="fetchData"
+    />
+
+    <el-dialog
+      :title="textMap[dialogStatus]"
+      v-model="dialogFormVisible"
+      width="1000px"
+      :before-close="handleClose"
+    >
+      <el-form ref="dataFormRef" :rules="rules" :model="temp" label-position="left" label-width="115px">
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="执行器" prop="jobGroup">
-              <el-select v-model="temp.jobGroup" placeholder="请选择执行器">
-                <el-option v-for="item in executorList" :key="item.id" :label="item.title" :value="item.id" />
+              <el-select v-model="temp.jobGroup" placeholder="请选择执行器" style="width: 100%">
+                <el-option v-for="item in executorList" :key="item.id" :label="item.title" :value="item.id ?? 0" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="任务名称" prop="jobDesc">
-              <el-input v-model="temp.jobDesc" size="medium" placeholder="请输入任务描述" />
+              <el-input v-model="temp.jobDesc" placeholder="请输入任务描述" />
             </el-form-item>
           </el-col>
         </el-row>
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="路由策略" prop="executorRouteStrategy">
-              <el-select v-model="temp.executorRouteStrategy" placeholder="请选择路由策略">
+              <el-select v-model="temp.executorRouteStrategy" placeholder="请选择路由策略" style="width: 100%">
                 <el-option v-for="item in routeStrategies" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-dialog
-              title="提示"
-              :visible.sync="showCronBox"
-              width="60%"
-              append-to-body
-            >
-              <cron v-model="temp.jobCron" />
-              <span slot="footer" class="dialog-footer">
-                <el-button @click="showCronBox = false;">关闭</el-button>
-                <el-button type="primary" @click="showCronBox = false">确 定</el-button>
-              </span>
-            </el-dialog>
             <el-form-item label="Cron" prop="jobCron">
-              <el-input v-model="temp.jobCron" auto-complete="off" placeholder="请输入Cron表达式">
-                <el-button v-if="!showCronBox" slot="append" icon="el-icon-turn-off" title="打开图形配置" @click="showCronBox = true" />
-                <el-button v-else slot="append" icon="el-icon-open" title="关闭图形配置" @click="showCronBox = false" />
+              <el-input v-model="temp.jobCron" autocomplete="off" placeholder="请输入Cron表达式">
+                <template #append>
+                  <el-button
+                    :icon="showCronBox ? Open : TurnOff"
+                    :title="showCronBox ? '关闭图形配置' : '打开图形配置'"
+                    @click="showCronBox = !showCronBox"
+                  />
+                </template>
               </el-input>
             </el-form-item>
           </el-col>
         </el-row>
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="阻塞处理" prop="executorBlockStrategy">
-              <el-select v-model="temp.executorBlockStrategy" placeholder="请选择阻塞处理策略">
+              <el-select v-model="temp.executorBlockStrategy" placeholder="请选择阻塞处理策略" style="width: 100%">
                 <el-option v-for="item in blockStrategies" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
@@ -169,10 +169,11 @@
             </el-form-item>
           </el-col>
         </el-row>
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="任务类型" prop="glueType">
-              <el-select v-model="temp.glueType" placeholder="任务脚本类型">
+              <el-select v-model="temp.glueType" placeholder="任务脚本类型" style="width: 100%">
                 <el-option v-for="item in glueTypes" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
@@ -183,11 +184,12 @@
             </el-form-item>
           </el-col>
         </el-row>
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="所属项目" prop="projectId">
-              <el-select v-model="temp.projectId" placeholder="所属项目" class="filter-item">
-                <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id" />
+              <el-select v-model="temp.projectId" placeholder="所属项目" style="width: 100%">
+                <el-option v-for="item in jobProjectList" :key="item.id" :label="item.name" :value="item.id ?? 0" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -197,29 +199,31 @@
             </el-form-item>
           </el-col>
         </el-row>
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="子任务">
-              <el-select v-model="temp.childJobId" multiple placeholder="子任务" value-key="id">
-                <el-option v-for="item in jobIdList" :key="item.id" :label="item.jobDesc" :value="item" />
+              <el-select v-model="selectedChildJobs" multiple placeholder="子任务" value-key="id" style="width: 100%">
+                <el-option v-for="item in availableChildJobs" :key="item.id" :label="item.jobDesc" :value="item" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12" />
         </el-row>
-        <el-row v-if="temp.glueType==='BEAN'" :gutter="20">
+
+        <el-row v-if="temp.glueType === 'BEAN'" :gutter="20">
           <el-col :span="12">
             <el-form-item label="辅助参数" prop="incrementType">
-              <el-select v-model="temp.incrementType" placeholder="请选择参数类型" value="">
+              <el-select v-model="temp.incrementType" placeholder="请选择参数类型" style="width: 100%">
                 <el-option v-for="item in incrementTypes" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row v-if="temp.glueType==='BEAN' && temp.incrementType === 1" :gutter="20">
+
+        <el-row v-if="temp.glueType === 'BEAN' && temp.incrementType === 1" :gutter="20">
           <el-col :span="12">
             <el-form-item label="增量主键开始ID" prop="incStartId">
-              <el-input v-model="temp.incStartId" placeholder="首次增量使用" style="width: 56%" />
+              <el-input v-model="temp.incStartId" placeholder="首次增量使用" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -229,8 +233,8 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="reader数据源" prop="datasourceId">
-              <el-select v-model="temp.datasourceId" placeholder="reader数据源" class="filter-item">
-                <el-option v-for="item in dataSourceList" :key="item.id" :label="item.datasourceName" :value="item.id" />
+              <el-select v-model="temp.datasourceId" placeholder="reader数据源" style="width: 100%">
+                <el-option v-for="item in dataSourceList" :key="item.id" :label="item.datasourceName" :value="item.id ?? 0" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -240,20 +244,22 @@
             </el-form-item>
           </el-col>
           <el-col :span="5">
-            <el-form-item label="主键" label-width="40px" prop="primaryKey">
-              <el-input v-model="temp.primaryKey" placeholder="请填写主键字段名" />
+            <el-form-item label="主键" label-width="50px" prop="primaryKey">
+              <el-input v-model="temp.primaryKey" placeholder="主键字段名" />
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row v-if="temp.glueType==='BEAN' && temp.incrementType === 2" :gutter="20">
+
+        <el-row v-if="temp.glueType === 'BEAN' && temp.incrementType === 2" :gutter="20">
           <el-col :span="12">
             <el-form-item label="增量开始时间" prop="incStartTime">
               <el-date-picker
                 v-model="temp.incStartTime"
                 type="datetime"
                 placeholder="首次增量使用"
-                format="yyyy-MM-dd HH:mm:ss"
-                style="width: 57%"
+                format="YYYY-MM-DD HH:mm:ss"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                style="width: 100%"
               />
             </el-form-item>
           </el-col>
@@ -264,31 +270,32 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="增量时间格式" prop="replaceParamType">
-              <el-select v-model="temp.replaceParamType" placeholder="增量时间格式" @change="incStartTimeFormat">
+              <el-select v-model="temp.replaceParamType" placeholder="增量时间格式" style="width: 100%">
                 <el-option v-for="item in replaceFormatTypes" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
-
         </el-row>
-        <el-row v-if="temp.glueType==='BEAN' && temp.incrementType === 3" :gutter="20">
+
+        <el-row v-if="temp.glueType === 'BEAN' && temp.incrementType === 3" :gutter="20">
           <el-col :span="12">
             <el-form-item label="分区字段" prop="partitionField">
-              <el-input v-model="partitionField" placeholder="请输入分区字段" style="width: 56%" />
+              <el-input v-model="partitionField" placeholder="请输入分区字段" />
             </el-form-item>
           </el-col>
           <el-col :span="7">
             <el-form-item label="分区时间">
-              <el-select v-model="timeFormatType" placeholder="分区时间格式">
+              <el-select v-model="timeFormatType" placeholder="分区时间格式" style="width: 100%">
                 <el-option v-for="item in timeFormatTypes" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="5">
-            <el-input-number v-model="timeOffset" :min="-20" :max="0" style="width: 65%" />
+            <el-input-number v-model="timeOffset" :min="-20" :max="0" style="width: 100%" />
           </el-col>
         </el-row>
-        <el-row v-if="temp.glueType==='BEAN'" :gutter="20">
+
+        <el-row v-if="temp.glueType === 'BEAN'" :gutter="20">
           <el-col :span="24">
             <el-form-item label="JVM启动参数">
               <el-input v-model="temp.jvmParam" placeholder="-Xms1024m -Xmx1024m -XX:+HeapDumpOnOutOfMemoryError" />
@@ -296,463 +303,431 @@
           </el-col>
         </el-row>
       </el-form>
-      <json-editor v-if="temp.glueType==='BEAN'" ref="jsonEditor" v-model="jobJson" />
-      <shell-editor v-if="temp.glueType==='GLUE_SHELL'" ref="shellEditor" v-model="glueSource" />
-      <python-editor v-if="temp.glueType==='GLUE_PYTHON'" ref="pythonEditor" v-model="glueSource" />
-      <powershell-editor v-if="temp.glueType==='GLUE_POWERSHELL'" ref="powershellEditor" v-model="glueSource" />
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">
-          取消
-        </el-button>
-        <el-button type="primary" @click="dialogStatus==='create'?createData():updateData()">
-          确定
-        </el-button>
-      </div>
+
+      <JsonEditor v-if="temp.glueType === 'BEAN'" v-model="jobJson" />
+      <ShellEditor v-if="temp.glueType === 'GLUE_SHELL'" v-model="glueSource" />
+      <PythonEditor v-if="temp.glueType === 'GLUE_PYTHON'" v-model="glueSource" />
+      <PowershellEditor v-if="temp.glueType === 'GLUE_POWERSHELL'" v-model="glueSource" />
+
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogFormVisible = false">取消</el-button>
+          <el-button type="primary" @click="dialogStatus === 'create' ? createData() : updateData()">
+            确定
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog title="Cron 表达式配置" v-model="showCronBox" width="60%" append-to-body>
+      <Cron v-model="temp.jobCron" />
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="showCronBox = false">关闭</el-button>
+          <el-button type="primary" @click="showCronBox = false">确定</el-button>
+        </span>
+      </template>
     </el-dialog>
   </div>
 </template>
 
-<script>
-import * as executor from '@/api/datax-executor'
-import * as job from '@/api/datax-job-info'
-import waves from '@/directive/waves' // waves directive
-import Cron from '@/components/Cron'
-import Pagination from '@/components/Pagination' // secondary package based on el-pagination
-import JsonEditor from '@/components/JsonEditor'
-import ShellEditor from '@/components/ShellEditor'
-import PythonEditor from '@/components/PythonEditor'
-import PowershellEditor from '@/components/PowershellEditor'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessageBox, ElNotification, type FormInstance, type FormRules } from 'element-plus'
+import { ArrowDown, Edit, Open, Search, TurnOff } from '@element-plus/icons-vue'
+import * as executorApi from '@/api/datax-executor'
+import * as jobApi from '@/api/datax-job-info'
 import * as datasourceApi from '@/api/datax-jdbcDatasource'
 import * as jobProjectApi from '@/api/datax-job-project'
+import Cron from '@/components/Cron/index.vue'
+import Pagination from '@/components/Pagination/index.vue'
+import JsonEditor from '@/components/JsonEditor/index.vue'
+import ShellEditor from '@/components/ShellEditor/index.vue'
+import PythonEditor from '@/components/PythonEditor/index.vue'
+import PowershellEditor from '@/components/PowershellEditor/index.vue'
 import { isJSON } from '@/utils/validate'
+import type { ExecutorGroup, JdbcDatasource, JobInfo, JobProject, SelectOption } from '@/types/datax'
 
-export default {
-  name: 'JobInfo',
-  components: { Pagination, JsonEditor, ShellEditor, PythonEditor, PowershellEditor, Cron },
-  directives: { waves },
-  filters: {
-    statusFilter(status) {
-      const statusMap = {
-        published: 'success',
-        draft: 'gray',
-        deleted: 'danger'
-      }
-      return statusMap[status]
-    }
-  },
-  data() {
-    const validateIncParam = (rule, value, callback) => {
-      if (!value) {
-        callback(new Error('Increment parameters is required'))
-      }
-      callback()
-    }
-    const validatePartitionParam = (rule, value, callback) => {
-      if (!this.partitionField) {
-        callback(new Error('Partition parameters is required'))
-      }
-      callback()
-    }
-    return {
-      projectIds: '',
-      list: null,
-      listLoading: true,
-      total: 0,
-      listQuery: {
-        current: 1,
-        size: 10,
-        jobGroup: 0,
-        projectIds: '',
-        triggerStatus: -1,
-        jobDesc: '',
-        glueType: ''
-      },
-      showCronBox: false,
-      dialogPluginVisible: false,
-      pluginData: [],
-      dialogFormVisible: false,
-      dialogStatus: '',
-      textMap: {
-        update: 'Edit',
-        create: 'Create'
-      },
-      rules: {
-        jobGroup: [{ required: true, message: 'jobGroup is required', trigger: 'change' }],
-        executorRouteStrategy: [{ required: true, message: 'executorRouteStrategy is required', trigger: 'change' }],
-        executorBlockStrategy: [{ required: true, message: 'executorBlockStrategy is required', trigger: 'change' }],
-        glueType: [{ required: true, message: 'jobType is required', trigger: 'change' }],
-        projectId: [{ required: true, message: 'projectId is required', trigger: 'change' }],
-        jobDesc: [{ required: true, message: 'jobDesc is required', trigger: 'blur' }],
-        jobProject: [{ required: true, message: 'jobProject is required', trigger: 'blur' }],
-        jobCron: [{ required: true, message: 'jobCron is required', trigger: 'blur' }],
-        incStartId: [{ trigger: 'blur', validator: validateIncParam }],
-        replaceParam: [{ trigger: 'blur', validator: validateIncParam }],
-        primaryKey: [{ trigger: 'blur', validator: validateIncParam }],
-        incStartTime: [{ trigger: 'change', validator: validateIncParam }],
-        replaceParamType: [{ trigger: 'change', validator: validateIncParam }],
-        partitionField: [{ trigger: 'blur', validator: validatePartitionParam }],
-        datasourceId: [{ trigger: 'change', validator: validateIncParam }],
-        readerTable: [{ trigger: 'blur', validator: validateIncParam }]
-      },
-      temp: {
-        id: undefined,
-        jobGroup: '',
-        jobCron: '',
-        jobDesc: '',
-        executorRouteStrategy: '',
-        executorBlockStrategy: '',
-        childJobId: '',
-        executorFailRetryCount: '',
-        alarmEmail: '',
-        executorTimeout: '',
-        userId: 0,
-        jobConfigId: '',
-        executorHandler: '',
-        glueType: '',
-        glueSource: '',
-        jobJson: '',
-        executorParam: '',
-        replaceParam: '',
-        replaceParamType: 'Timestamp',
-        jvmParam: '',
-        incStartTime: '',
-        partitionInfo: '',
-        incrementType: 0,
-        incStartId: '',
-        primaryKey: '',
-        projectId: '',
-        datasourceId: '',
-        readerTable: ''
-      },
-      resetTemp() {
-        this.temp = this.$options.data().temp
-        this.jobJson = ''
-        this.glueSource = ''
-        this.timeOffset = 0
-        this.timeFormatType = 'yyyy-MM-dd'
-        this.partitionField = ''
-      },
-      executorList: '',
-      jobIdList: '',
-      jobProjectList: '',
-      dataSourceList: '',
-      blockStrategies: [
-        { value: 'SERIAL_EXECUTION', label: '单机串行' },
-        { value: 'DISCARD_LATER', label: '丢弃后续调度' },
-        { value: 'COVER_EARLY', label: '覆盖之前调度' }
-      ],
-      routeStrategies: [
-        { value: 'FIRST', label: '第一个' },
-        { value: 'LAST', label: '最后一个' },
-        { value: 'ROUND', label: '轮询' },
-        { value: 'RANDOM', label: '随机' },
-        { value: 'CONSISTENT_HASH', label: '一致性HASH' },
-        { value: 'LEAST_FREQUENTLY_USED', label: '最不经常使用' },
-        { value: 'LEAST_RECENTLY_USED', label: '最近最久未使用' },
-        { value: 'FAILOVER', label: '故障转移' },
-        { value: 'BUSYOVER', label: '忙碌转移' }
-        // { value: 'SHARDING_BROADCAST', label: '分片广播' }
-      ],
-      glueTypes: [
-        { value: 'BEAN', label: 'DataX任务' },
-        { value: 'GLUE_SHELL', label: 'Shell任务' },
-        { value: 'GLUE_PYTHON', label: 'Python任务' },
-        { value: 'GLUE_POWERSHELL', label: 'PowerShell任务' }
-      ],
-      incrementTypes: [
-        { value: 0, label: '无' },
-        { value: 1, label: '主键自增' },
-        { value: 2, label: '时间自增' },
-        { value: 3, label: 'HIVE分区' }
-      ],
-      triggerNextTimes: '',
-      registerNode: [],
-      jobJson: '',
-      glueSource: '',
-      timeOffset: 0,
-      timeFormatType: 'yyyy-MM-dd',
-      partitionField: '',
-      timeFormatTypes: [
-        { value: 'yyyy-MM-dd', label: 'yyyy-MM-dd' },
-        { value: 'yyyyMMdd', label: 'yyyyMMdd' },
-        { value: 'yyyy/MM/dd', label: 'yyyy/MM/dd' }
-      ],
-      replaceFormatTypes: [
-        { value: 'yyyy/MM/dd', label: 'yyyy/MM/dd' },
-        { value: 'yyyy-MM-dd', label: 'yyyy-MM-dd' },
-        { value: 'HH:mm:ss', label: 'HH:mm:ss' },
-        { value: 'yyyy/MM/dd HH:mm:ss', label: 'yyyy/MM/dd HH:mm:ss' },
-        { value: 'yyyy-MM-dd HH:mm:ss', label: 'yyyy-MM-dd HH:mm:ss' },
-        { value: 'Timestamp', label: '时间戳' }
-      ],
-      statusList: [
-        { value: 500, label: '失败' },
-        { value: 502, label: '失败(超时)' },
-        { value: 200, label: '成功' },
-        { value: 0, label: '无' }
-      ]
-    }
-  },
-  created() {
-    this.fetchData()
-    this.getExecutor()
-    this.getJobIdList()
-    this.getJobProject()
-    this.getDataSourceList()
-  },
+defineOptions({ name: 'JobInfo' })
 
-  methods: {
-    handleClose(done) {
-      this.$confirm('确认关闭？')
-        .then(_ => {
-          done()
-        })
-        .catch(_ => {})
-    },
-    getExecutor() {
-      job.getExecutorList().then(response => {
-        const { content } = response
-        this.executorList = content
-      })
-    },
-    getJobIdList() {
-      job.getJobIdList().then(response => {
-        const { content } = response
-        this.jobIdList = content
-      })
-    },
-    getJobProject() {
-      jobProjectApi.getJobProjectList().then(response => {
-        this.jobProjectList = response
-      })
-    },
-    getDataSourceList() {
-      datasourceApi.getDataSourceList().then(response => {
-        this.dataSourceList = response
-      })
-    },
-    fetchData() {
-      this.listLoading = true
-      if (this.projectIds) {
-        this.listQuery.projectIds = this.projectIds.toString()
-      }
+const router = useRouter()
+const dataFormRef = ref<FormInstance | null>(null)
 
-      job.getList(this.listQuery).then(response => {
-        const { content } = response
-        this.total = content.recordsTotal
-        this.list = content.data
-        this.listLoading = false
-      })
-    },
-    incStartTimeFormat(vData) {
-    },
-    handleCreate() {
-      this.resetTemp()
-      this.dialogStatus = 'create'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    createData() {
-      if (this.temp.glueType === 'BEAN' && !isJSON(this.jobJson)) {
-        this.$notify({
-          title: 'Fail',
-          message: 'json格式错误',
-          type: 'error',
-          duration: 2000
-        })
-        return
-      }
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          if (this.temp.childJobId) {
-            const auth = []
-            for (const i in this.temp.childJobId) {
-              auth.push(this.temp.childJobId[i].id)
-            }
-            this.temp.childJobId = auth.toString()
-          }
-          this.temp.jobJson = this.jobJson
-          this.temp.glueSource = this.glueSource
-          this.temp.executorHandler = this.temp.glueType === 'BEAN' ? 'executorJobHandler' : ''
-          if (this.partitionField) this.temp.partitionInfo = this.partitionField + ',' + this.timeOffset + ',' + this.timeFormatType
-          job.createJob(this.temp).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Created Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handlerUpdate(row) {
-      this.resetTemp()
-      this.temp = Object.assign({}, row) // copy obj
-      if (this.temp.jobJson) this.jobJson = JSON.parse(this.temp.jobJson)
-      this.glueSource = this.temp.glueSource
-      const arrchildSet = []
-      const arrJobIdList = []
-      if (this.jobIdList) {
-        for (const n in this.jobIdList) {
-          if (this.jobIdList[n].id !== this.temp.id) {
-            arrJobIdList.push(this.jobIdList[n])
-          }
-        }
-        this.JobIdList = arrJobIdList
-      }
+const projectIds = ref<number[]>([])
+const list = ref<JobInfo[]>([])
+const listLoading = ref(true)
+const total = ref(0)
 
-      if (this.temp.childJobId) {
-        const arrString = this.temp.childJobId.split(',')
-        for (const i in arrString) {
-          for (const n in this.jobIdList) {
-            if (this.jobIdList[n].id === parseInt(arrString[i])) {
-              arrchildSet.push(this.jobIdList[n])
-            }
-          }
-        }
-        this.temp.childJobId = arrchildSet
-      }
-      if (this.temp.partitionInfo) {
-        const partition = this.temp.partitionInfo.split(',')
-        this.partitionField = partition[0]
-        this.timeOffset = partition[1]
-        this.timeFormatType = partition[2]
-      }
-      this.dialogStatus = 'update'
-      this.dialogFormVisible = true
-      this.$nextTick(() => {
-        this.$refs['dataForm'].clearValidate()
-      })
-    },
-    updateData() {
-      this.temp.jobJson = typeof (this.jobJson) !== 'string' ? JSON.stringify(this.jobJson) : this.jobJson
-      if (this.temp.glueType === 'BEAN' && !isJSON(this.temp.jobJson)) {
-        this.$notify({
-          title: 'Fail',
-          message: 'json格式错误',
-          type: 'error',
-          duration: 2000
-        })
-        return
-      }
-      this.$refs['dataForm'].validate((valid) => {
-        if (valid) {
-          if (this.temp.childJobId) {
-            const auth = []
-            for (const i in this.temp.childJobId) {
-              auth.push(this.temp.childJobId[i].id)
-            }
-            this.temp.childJobId = auth.toString()
-          }
-          this.temp.executorHandler = this.temp.glueType === 'BEAN' ? 'executorJobHandler' : ''
-          this.temp.glueSource = this.glueSource
-          if (this.partitionField) this.temp.partitionInfo = this.partitionField + ',' + this.timeOffset + ',' + this.timeFormatType
-          job.updateJob(this.temp).then(() => {
-            this.fetchData()
-            this.dialogFormVisible = false
-            this.$notify({
-              title: 'Success',
-              message: 'Update Successfully',
-              type: 'success',
-              duration: 2000
-            })
-          })
-        }
-      })
-    },
-    handlerDelete(row) {
-      this.$confirm('确定删除吗？', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        job.removeJob(row.id).then(response => {
-          this.fetchData()
-          this.$notify({
-            title: 'Success',
-            message: 'Delete Successfully',
-            type: 'success',
-            duration: 2000
-          })
-        })
-      })
+const listQuery = reactive({
+  current: 1,
+  size: 10,
+  jobGroup: 0,
+  projectIds: '',
+  triggerStatus: -1,
+  jobDesc: '',
+  glueType: ''
+})
 
-      // const index = this.list.indexOf(row)
-    },
-    handlerExecute(row) {
-      this.$confirm('确定执行吗？', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        const param = {}
-        param.jobId = row.id
-        param.executorParam = row.executorParam
-        job.triggerJob(param).then(response => {
-          this.$notify({
-            title: 'Success',
-            message: 'Execute Successfully',
-            type: 'success',
-            duration: 2000
-          })
-        })
-      })
-    },
-    // 查看日志
-    handlerViewLog(row) {
-      this.$router.push({ path: '/datax/log/jobLog', query: { jobId: row.id }})
-    },
-    handlerStart(row) {
-      job.startJob(row.id).then(response => {
-        this.$notify({
-          title: 'Success',
-          message: 'Start Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
-    },
-    handlerStop(row) {
-      job.stopJob(row.id).then(response => {
-        this.$notify({
-          title: 'Success',
-          message: 'Start Successfully',
-          type: 'success',
-          duration: 2000
-        })
-      })
-    },
-    changeSwitch(row) {
-      row.triggerStatus === 1 ? this.handlerStart(row) : this.handlerStop(row)
-    },
-    nextTriggerTime(row) {
-      job.nextTriggerTime(row.jobCron).then(response => {
-        const { content } = response
-        this.triggerNextTimes = content.join('<br>')
-      })
-    },
-    loadById(row) {
-      executor.loadById(row.jobGroup).then(response => {
-        this.registerNode = []
-        const { content } = response
-        this.registerNode.push(content)
-      })
-    }
+const showCronBox = ref(false)
+const dialogFormVisible = ref(false)
+const dialogStatus = ref<'create' | 'update'>('create')
+const textMap: Record<'create' | 'update', string> = {
+  update: '编辑任务',
+  create: '创建任务'
+}
+
+const executorList = ref<ExecutorGroup[]>([])
+const jobIdList = ref<Array<{ id: number; jobDesc: string }>>([])
+const jobProjectList = ref<JobProject[]>([])
+const dataSourceList = ref<JdbcDatasource[]>([])
+const selectedChildJobs = ref<Array<{ id: number; jobDesc: string }>>([])
+const triggerNextTimes = ref<string[]>([])
+const registerNode = ref<ExecutorGroup[]>([])
+
+const jobJson = ref('')
+const glueSource = ref('')
+const timeOffset = ref(0)
+const timeFormatType = ref('yyyy-MM-dd')
+const partitionField = ref('')
+
+const blockStrategies: SelectOption<string>[] = [
+  { value: 'SERIAL_EXECUTION', label: '单机串行' },
+  { value: 'DISCARD_LATER', label: '丢弃后续调度' },
+  { value: 'COVER_EARLY', label: '覆盖之前调度' }
+]
+
+const routeStrategies: SelectOption<string>[] = [
+  { value: 'FIRST', label: '第一个' },
+  { value: 'LAST', label: '最后一个' },
+  { value: 'ROUND', label: '轮询' },
+  { value: 'RANDOM', label: '随机' },
+  { value: 'CONSISTENT_HASH', label: '一致性HASH' },
+  { value: 'LEAST_FREQUENTLY_USED', label: '最不经常使用' },
+  { value: 'LEAST_RECENTLY_USED', label: '最近最久未使用' },
+  { value: 'FAILOVER', label: '故障转移' },
+  { value: 'BUSYOVER', label: '忙碌转移' },
+  { value: 'SHARDING_BROADCAST', label: '分片广播' }
+]
+
+const glueTypes: SelectOption<string>[] = [
+  { value: 'BEAN', label: 'DataX任务' },
+  { value: 'GLUE_SHELL', label: 'Shell任务' },
+  { value: 'GLUE_PYTHON', label: 'Python任务' },
+  { value: 'GLUE_POWERSHELL', label: 'PowerShell任务' }
+]
+
+const incrementTypes: SelectOption<number>[] = [
+  { value: 0, label: '无' },
+  { value: 1, label: '主键自增' },
+  { value: 2, label: '时间自增' },
+  { value: 3, label: 'HIVE分区' }
+]
+
+const timeFormatTypes: SelectOption<string>[] = [
+  { value: 'yyyy-MM-dd', label: 'yyyy-MM-dd' },
+  { value: 'yyyyMMdd', label: 'yyyyMMdd' },
+  { value: 'yyyy/MM/dd', label: 'yyyy/MM/dd' }
+]
+
+const replaceFormatTypes: SelectOption<string>[] = [
+  { value: 'yyyy/MM/dd', label: 'yyyy/MM/dd' },
+  { value: 'yyyy-MM-dd', label: 'yyyy-MM-dd' },
+  { value: 'HH:mm:ss', label: 'HH:mm:ss' },
+  { value: 'yyyy/MM/dd HH:mm:ss', label: 'yyyy/MM/dd HH:mm:ss' },
+  { value: 'yyyy-MM-dd HH:mm:ss', label: 'yyyy-MM-dd HH:mm:ss' },
+  { value: 'Timestamp', label: '时间戳' }
+]
+
+const statusList: SelectOption<number>[] = [
+  { value: 500, label: '失败' },
+  { value: 502, label: '失败(超时)' },
+  { value: 200, label: '成功' },
+  { value: 0, label: '无' }
+]
+
+function createEmptyTemp(): JobInfo {
+  return {
+    id: undefined,
+    jobGroup: '',
+    jobCron: '',
+    jobDesc: '',
+    executorRouteStrategy: '',
+    executorBlockStrategy: '',
+    childJobId: '',
+    executorFailRetryCount: 0,
+    alarmEmail: '',
+    executorTimeout: 0,
+    userId: 0,
+    jobConfigId: '',
+    executorHandler: '',
+    glueType: 'BEAN',
+    glueSource: '',
+    jobJson: '',
+    executorParam: '',
+    replaceParam: '',
+    replaceParamType: 'Timestamp',
+    jvmParam: '',
+    incStartTime: '',
+    partitionInfo: '',
+    incrementType: 0,
+    incStartId: '',
+    primaryKey: '',
+    projectId: '',
+    datasourceId: '',
+    readerTable: ''
   }
 }
+
+const temp = reactive<JobInfo>(createEmptyTemp())
+
+const availableChildJobs = computed(() =>
+  jobIdList.value.filter((item) => item.id !== temp.id)
+)
+
+const validateIncParam = (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
+  if (value === undefined || value === null || value === '') {
+    callback(new Error('请填写增量参数'))
+    return
+  }
+  callback()
+}
+
+const validatePartitionParam = (_rule: unknown, _value: unknown, callback: (error?: Error) => void) => {
+  if (!partitionField.value) {
+    callback(new Error('请填写分区字段'))
+    return
+  }
+  callback()
+}
+
+const rules: FormRules = {
+  jobGroup: [{ required: true, message: '请选择执行器', trigger: 'change' }],
+  executorRouteStrategy: [{ required: true, message: '请选择路由策略', trigger: 'change' }],
+  executorBlockStrategy: [{ required: true, message: '请选择阻塞处理策略', trigger: 'change' }],
+  glueType: [{ required: true, message: '请选择任务类型', trigger: 'change' }],
+  projectId: [{ required: true, message: '请选择所属项目', trigger: 'change' }],
+  jobDesc: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
+  jobCron: [{ required: true, message: '请输入Cron表达式', trigger: 'blur' }],
+  incStartId: [{ trigger: 'blur', validator: validateIncParam }],
+  replaceParam: [{ trigger: 'blur', validator: validateIncParam }],
+  primaryKey: [{ trigger: 'blur', validator: validateIncParam }],
+  incStartTime: [{ trigger: 'change', validator: validateIncParam }],
+  replaceParamType: [{ trigger: 'change', validator: validateIncParam }],
+  partitionField: [{ trigger: 'blur', validator: validatePartitionParam }],
+  datasourceId: [{ trigger: 'change', validator: validateIncParam }],
+  readerTable: [{ trigger: 'blur', validator: validateIncParam }]
+}
+
+function getRouteStrategyLabel(value?: string): string {
+  return routeStrategies.find((t) => t.value === value)?.label ?? (value || '-')
+}
+
+function getStatusLabel(code?: number): string {
+  return statusList.find((t) => t.value === code)?.label ?? '-'
+}
+
+function resetTemp() {
+  Object.assign(temp, createEmptyTemp())
+  selectedChildJobs.value = []
+  jobJson.value = ''
+  glueSource.value = ''
+  timeOffset.value = 0
+  timeFormatType.value = 'yyyy-MM-dd'
+  partitionField.value = ''
+}
+
+function handleClose(done: () => void) {
+  ElMessageBox.confirm('确认关闭？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  })
+    .then(() => done())
+    .catch(() => {})
+}
+
+async function fetchData() {
+  listLoading.value = true
+  try {
+    listQuery.projectIds = projectIds.value.join(',')
+    const response = await jobApi.getList({ ...listQuery })
+    total.value = response?.content?.recordsTotal ?? 0
+    list.value = response?.content?.data ?? []
+  } finally {
+    listLoading.value = false
+  }
+}
+
+async function loadReferenceLists() {
+  const [execRes, jobIdsRes, projectsRes, dsRes] = await Promise.all([
+    jobApi.getExecutorList().catch(() => ({ content: [] })),
+    jobApi.getJobIdList().catch(() => ({ content: [] })),
+    jobProjectApi.getJobProjectList().catch(() => []),
+    datasourceApi.getDataSourceList().catch(() => [])
+  ])
+  executorList.value = execRes?.content ?? []
+  jobIdList.value = jobIdsRes?.content ?? []
+  jobProjectList.value = projectsRes ?? []
+  dataSourceList.value = dsRes ?? []
+}
+
+function handleCreate() {
+  resetTemp()
+  dialogStatus.value = 'create'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+function buildSubmitPayload(): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    ...temp,
+    childJobId: selectedChildJobs.value.map((item) => item.id).join(','),
+    jobJson: jobJson.value,
+    glueSource: glueSource.value,
+    executorHandler: temp.glueType === 'BEAN' ? 'executorJobHandler' : ''
+  }
+  if (partitionField.value) {
+    payload.partitionInfo = `${partitionField.value},${timeOffset.value},${timeFormatType.value}`
+  }
+  return payload
+}
+
+async function createData() {
+  if (temp.glueType === 'BEAN' && !isJSON(jobJson.value)) {
+    ElNotification({ title: '错误', message: 'JSON 格式错误', type: 'error', duration: 2000 })
+    return
+  }
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await jobApi.createJob(buildSubmitPayload())
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({ title: '成功', message: '创建成功', type: 'success', duration: 2000 })
+}
+
+function handlerUpdate(row: JobInfo) {
+  resetTemp()
+  Object.assign(temp, createEmptyTemp(), row)
+  temp.executorFailRetryCount = Number(row.executorFailRetryCount) || 0
+  temp.executorTimeout = Number(row.executorTimeout) || 0
+
+  if (row.jobJson) {
+    try {
+      jobJson.value = JSON.stringify(JSON.parse(row.jobJson), null, 2)
+    } catch {
+      jobJson.value = row.jobJson
+    }
+  }
+  glueSource.value = row.glueSource || ''
+
+  if (typeof row.childJobId === 'string' && row.childJobId.trim()) {
+    const idSet = new Set(row.childJobId.split(',').map((s) => parseInt(s, 10)))
+    selectedChildJobs.value = jobIdList.value.filter((item) => idSet.has(item.id))
+  }
+
+  if (row.partitionInfo) {
+    const parts = row.partitionInfo.split(',')
+    partitionField.value = parts[0] || ''
+    timeOffset.value = Number(parts[1]) || 0
+    timeFormatType.value = parts[2] || 'yyyy-MM-dd'
+  }
+
+  dialogStatus.value = 'update'
+  dialogFormVisible.value = true
+  nextTick(() => dataFormRef.value?.clearValidate())
+}
+
+async function updateData() {
+  if (temp.glueType === 'BEAN' && !isJSON(jobJson.value)) {
+    ElNotification({ title: '错误', message: 'JSON 格式错误', type: 'error', duration: 2000 })
+    return
+  }
+  const valid = await dataFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  await jobApi.updateJob(buildSubmitPayload())
+  await fetchData()
+  dialogFormVisible.value = false
+  ElNotification({ title: '成功', message: '更新成功', type: 'success', duration: 2000 })
+}
+
+async function handlerDelete(row: JobInfo) {
+  if (row.id === undefined) return
+  try {
+    await ElMessageBox.confirm('确定删除吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await jobApi.removeJob(row.id)
+    await fetchData()
+    ElNotification({ title: '成功', message: '删除成功', type: 'success', duration: 2000 })
+  } catch {
+    // User cancelled
+  }
+}
+
+async function handlerExecute(row: JobInfo) {
+  if (row.id === undefined) return
+  try {
+    await ElMessageBox.confirm('确定执行吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await jobApi.triggerJob({ jobId: row.id, executorParam: row.executorParam })
+    ElNotification({ title: '成功', message: '触发执行成功', type: 'success', duration: 2000 })
+  } catch {
+    // User cancelled
+  }
+}
+
+function handlerViewLog(row: JobInfo) {
+  void router.push({ path: '/datax/log/jobLog', query: { jobId: String(row.id ?? '') } })
+}
+
+async function changeSwitch(row: JobInfo) {
+  if (row.id === undefined) return
+  if (row.triggerStatus === 1) {
+    await jobApi.startJob(row.id)
+    ElNotification({ title: '成功', message: '启动成功', type: 'success', duration: 2000 })
+  } else {
+    await jobApi.stopJob(row.id)
+    ElNotification({ title: '成功', message: '停止成功', type: 'success', duration: 2000 })
+  }
+}
+
+async function fetchNextTriggerTime(row: JobInfo) {
+  triggerNextTimes.value = []
+  const response = await jobApi.nextTriggerTime(row.jobCron)
+  triggerNextTimes.value = response?.content ?? []
+}
+
+async function loadById(row: JobInfo) {
+  registerNode.value = []
+  if (!row.jobGroup) return
+  const response = await executorApi.loadById(row.jobGroup)
+  if (response?.content) {
+    registerNode.value = [response.content]
+  }
+}
+
+onMounted(() => {
+  void fetchData()
+  void loadReferenceLists()
+})
 </script>
 
-<style>
-  .el-dropdown-link {
-    cursor: pointer;
-    color: #409EFF;
-  }
-  .el-dropdown + .el-dropdown {
-    margin-left: 15px;
-  }
+<style scoped>
+.el-dropdown-link {
+  cursor: pointer;
+  color: #409eff;
+  display: inline-flex;
+  align-items: center;
+}
+
+.trigger-time-list {
+  line-height: 1.7;
+  font-size: 13px;
+}
 </style>

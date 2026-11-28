@@ -1,133 +1,142 @@
-<template lang="html">
-  <div class="cron" :val="value_">
+<template>
+  <div class="cron">
     <el-tabs v-model="activeName">
       <el-tab-pane label="秒" name="s">
-        <second-and-minute v-model="sVal" lable="秒" />
+        <SecondAndMinute v-model="sVal" label="秒" />
       </el-tab-pane>
       <el-tab-pane label="分" name="m">
-        <second-and-minute v-model="mVal" lable="分" />
+        <SecondAndMinute v-model="mVal" label="分" />
       </el-tab-pane>
       <el-tab-pane label="时" name="h">
-        <hour v-model="hVal" lable="时" />
+        <Hour v-model="hVal" />
       </el-tab-pane>
       <el-tab-pane label="日" name="d">
-        <day v-model="dVal" lable="日" />
+        <Day v-model="dVal" />
       </el-tab-pane>
       <el-tab-pane label="月" name="month">
-        <month v-model="monthVal" lable="月" />
+        <Month v-model="monthVal" />
       </el-tab-pane>
       <el-tab-pane label="周" name="week">
-        <week v-model="weekVal" lable="周" />
+        <Week v-model="weekVal" />
       </el-tab-pane>
       <el-tab-pane label="年" name="year">
-        <year v-model="yearVal" lable="年" />
+        <Year v-model="yearVal" />
       </el-tab-pane>
     </el-tabs>
-    <!-- table -->
-    <el-table :data="tableData" size="mini" border style="width: 100%;">
-      <el-table-column prop="sVal" label="秒" width="70" />
-      <el-table-column prop="mVal" label="分" width="70" />
-      <el-table-column prop="hVal" label="时" width="70" />
-      <el-table-column prop="dVal" label="日" width="70" />
-      <el-table-column prop="monthVal" label="月" width="70" />
-      <el-table-column prop="weekVal" label="周" width="70" />
+
+    <el-table :data="tableData" size="small" border style="width: 100%">
+      <el-table-column prop="sVal" label="秒" width="75" />
+      <el-table-column prop="mVal" label="分" width="75" />
+      <el-table-column prop="hVal" label="时" width="75" />
+      <el-table-column prop="dVal" label="日" width="75" />
+      <el-table-column prop="monthVal" label="月" width="75" />
+      <el-table-column prop="weekVal" label="周" width="75" />
       <el-table-column prop="yearVal" label="年" />
     </el-table>
   </div>
 </template>
 
-<script>
-import SecondAndMinute from './component/secondAndMinute'
-import hour from './component/hour'
-import day from './component/day'
-import month from './component/month'
-import week from './component/week'
-import year from './component/year'
-export default {
-  components: {
-    SecondAndMinute,
-    hour,
-    day,
-    month,
-    week,
-    year
-  },
-  props: {
-    value: {
-      type: String
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import SecondAndMinute from './component/secondAndMinute.vue'
+import Hour from './component/hour.vue'
+import Day from './component/day.vue'
+import Month from './component/month.vue'
+import Week from './component/week.vue'
+import Year from './component/year.vue'
+
+defineOptions({ name: 'CronEditor' })
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string
+  }>(),
+  {
+    modelValue: ''
+  }
+)
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: string): void
+}>()
+
+const activeName = ref('s')
+const sVal = ref('*')
+const mVal = ref('*')
+const hVal = ref('*')
+const dVal = ref('*')
+const monthVal = ref('*')
+const weekVal = ref('?')
+const yearVal = ref('')
+
+const tableData = computed(() => [
+  {
+    sVal: sVal.value,
+    mVal: mVal.value,
+    hVal: hVal.value,
+    dVal: dVal.value,
+    monthVal: monthVal.value,
+    weekVal: weekVal.value,
+    yearVal: yearVal.value
+  }
+])
+
+const cronExpression = computed(() => {
+  if (!dVal.value && !weekVal.value) return ''
+  const parts = [sVal.value, mVal.value, hVal.value, dVal.value, monthVal.value, weekVal.value]
+  if (yearVal.value && yearVal.value.trim()) {
+    parts.push(yearVal.value.trim())
+  }
+  return parts.join(' ').trim()
+})
+
+function parseCron(raw?: string) {
+  if (!raw || !raw.trim()) return
+  const arrays = raw.trim().split(/\s+/)
+  if (arrays.length < 6) return
+  sVal.value = arrays[0] || '*'
+  mVal.value = arrays[1] || '*'
+  hVal.value = arrays[2] || '*'
+  dVal.value = arrays[3] || '*'
+  monthVal.value = arrays[4] || '*'
+  weekVal.value = arrays[5] || '?'
+  yearVal.value = arrays[6] ?? ''
+}
+
+watch(
+  () => props.modelValue,
+  (val) => {
+    if (val && val.trim() !== cronExpression.value) {
+      parseCron(val)
     }
   },
-  data() {
-    return {
-      //
-      activeName: 's',
-      sVal: '',
-      mVal: '',
-      hVal: '',
-      dVal: '',
-      monthVal: '',
-      weekVal: '',
-      yearVal: ''
-    }
-  },
-  computed: {
-    tableData() {
-      return [
-        {
-          sVal: this.sVal,
-          mVal: this.mVal,
-          hVal: this.hVal,
-          dVal: this.dVal,
-          monthVal: this.monthVal,
-          weekVal: this.weekVal,
-          yearVal: this.yearVal
-        }
-      ]
-    },
-    value_() {
-      if (!this.dVal && !this.weekVal) {
-        return ''
-      }
-      if (this.dVal === '?' && this.weekVal === '?') {
-        this.$message.error('日期与星期不可以同时为“不指定”')
-      }
-      if (this.dVal !== '?' && this.weekVal !== '?') {
-        this.$message.error('日期与星期必须有一个为“不指定”')
-      }
-      const v = `${this.sVal} ${this.mVal} ${this.hVal} ${this.dVal} ${this.monthVal} ${this.weekVal} ${this.yearVal}`
-      if (v !== this.value) {
-        this.$emit('input', v)
-      }
-      return v
-    }
-  },
-  watch: {
-    value(a, b) {
-      this.updateVal()
-    }
-  },
-  created() {
-    this.updateVal()
-  },
-  methods: {
-    updateVal() {
-      if (!this.value) {
-        return
-      }
-      const arrays = this.value.split(' ')
-      this.sVal = arrays[0]
-      this.mVal = arrays[1]
-      this.hVal = arrays[2]
-      this.dVal = arrays[3]
-      this.monthVal = arrays[4]
-      this.weekVal = arrays[5]
-      this.yearVal = arrays[6]
+  { immediate: true }
+)
+
+watch([dVal, weekVal], ([d, w], [prevD, prevW]) => {
+  if (!d && !w) return
+  if (d === '?' && w === '?') {
+    ElMessage.error('日期与星期不可以同时为“不指定”')
+  } else if (d !== '?' && w !== '?') {
+    if (d !== prevD) {
+      weekVal.value = '?'
+    } else if (w !== prevW) {
+      dVal.value = '?'
+    } else {
+      ElMessage.error('日期与星期必须有一个为“不指定”')
     }
   }
-}
+})
+
+watch(cronExpression, (nextVal) => {
+  if (nextVal && nextVal !== (props.modelValue || '').trim()) {
+    emit('update:modelValue', nextVal)
+  }
+})
 </script>
 
-<style lang="css">
+<style scoped>
 .cron {
   text-align: left;
   padding: 10px;

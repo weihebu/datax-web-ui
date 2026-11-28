@@ -1,72 +1,52 @@
 <template>
-  <div class="json-editor">
-    <textarea ref="textarea" />
-  </div>
+  <CodeEditor
+    ref="editorRef"
+    :model-value="modelValue"
+    language="json"
+    :readonly="readonly"
+    :min-height="minHeight"
+    @update:model-value="onUpdate"
+    @change="onChange"
+  />
 </template>
 
-<script>
-import CodeMirror from 'codemirror'
-import 'codemirror/addon/lint/lint.css'
-import 'codemirror/lib/codemirror.css'
-import 'codemirror/theme/rubyblue.css'
-require('script-loader!jsonlint')
-import 'codemirror/mode/javascript/javascript'
-import 'codemirror/addon/lint/lint'
-import 'codemirror/addon/lint/json-lint'
+<script setup lang="ts">
+import { ref } from 'vue'
+import CodeEditor from '@/components/CodeEditor/index.vue'
 
-export default {
-  name: 'JsonEditor',
-  /* eslint-disable vue/require-prop-types */
-  props: ['value'],
-  data() {
-    return {
-      jsonEditor: false
-    }
-  },
-  watch: {
-    value(value) {
-      const editorValue = this.jsonEditor.getValue()
-      if (value !== editorValue) {
-        this.jsonEditor.setValue(JSON.stringify(this.value, null, 2))
-      }
-    }
-  },
-  mounted() {
-    this.jsonEditor = CodeMirror.fromTextArea(this.$refs.textarea, {
-      lineNumbers: true,
-      mode: 'application/json',
-      gutters: ['CodeMirror-lint-markers'],
-      theme: 'rubyblue',
-      lint: true
-    })
+defineOptions({ name: 'JsonEditor' })
 
-    this.jsonEditor.setValue(JSON.stringify(this.value, null, 2))
-    this.jsonEditor.on('change', cm => {
-      this.$emit('changed', cm.getValue())
-      this.$emit('input', cm.getValue())
-    })
-  },
-  methods: {
-    getValue() {
-      return this.jsonEditor.getValue()
-    }
+withDefaults(
+  defineProps<{
+    modelValue?: string | Record<string, unknown> | null
+    readonly?: boolean
+    minHeight?: string
+  }>(),
+  {
+    modelValue: '',
+    readonly: false,
+    minHeight: '300px'
   }
-}
-</script>
+)
 
-<style scoped>
-.json-editor{
-  height: 100%;
-  position: relative;
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: string): void
+  (e: 'change', value: string): void
+}>()
+
+const editorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
+
+function onUpdate(val: string) {
+  emit('update:modelValue', val)
 }
-.json-editor >>> .CodeMirror {
-  height: auto;
-  min-height: 300px;
+
+function onChange(val: string) {
+  emit('change', val)
 }
-.json-editor >>> .CodeMirror-scroll{
-  min-height: 300px;
+
+function getValue(): string {
+  return editorRef.value?.getValue() ?? ''
 }
-.json-editor >>> .cm-s-rubyblue span.cm-string {
-  color: #F08047;
-}
-</style>
+
+defineExpose({ getValue })
+</script>
